@@ -1138,7 +1138,8 @@ const ANIMAL_SILHOUETTE_CFG = Object.freeze({
   dragon:[[-.42,.085],[-.28,.125],[-.11,.165],[.09,.175],[.29,.135],[.42,.090],[.56,.095],[.68,.090]],
   rabbit:[[-.38,.090],[-.24,.140],[-.07,.180],[.11,.190],[.28,.150],[.40,.105],[.54,.110],[.65,.100]],
   owl:[[-.30,.150],[-.18,.205],[-.04,.235],[.12,.230],[.26,.190],[.36,.145],[.50,.140],[.60,.125]],
-  snake:[[-.45,.145],[-.34,.175],[-.22,.195],[-.09,.205],[.04,.205],[.17,.200],[.30,.180],[.43,.150],[.56,.145],[.68,.130]],
+  // Origin is the head for vipers — body samples go BEHIND (negative), head near 0.
+  snake:[[-1.05,.12],[-.88,.13],[-.70,.14],[-.52,.145],[-.36,.14],[-.22,.13],[-.10,.12],[-.02,.11],[.06,.12],[.14,.11]],
   fox:[[-.41,.100],[-.27,.155],[-.10,.205],[.09,.215],[.28,.165],[.42,.105],[.56,.105],[.67,.095]],
   wolf:[[-.40,.110],[-.27,.170],[-.10,.225],[.09,.235],[.28,.180],[.40,.115],[.50,.100],[.58,.095]],
   bear:[[-.37,.145],[-.24,.215],[-.07,.275],[.11,.285],[.29,.225],[.41,.155],[.55,.145],[.66,.130]],
@@ -1167,74 +1168,101 @@ function animalBodyLocalSamples(a){
   const drop=Math.min(animalTailDropCount(a.type), Math.max(0,cfg.length-3));
   return cfg.slice(drop);
 }
+// Vipers store world position on the HEAD. Shift local samples so the head
+// sample sits at forward≈0 and the body trails behind.
+function animalSnakeForwardShift(samples){
+  if(!samples||!samples.length)return 0;
+  return Number(samples[samples.length-1][0])||0;
+}
 function animalBodyPolygon(a){
+  // Body + head silhouette as a closed polygon (NO circle collision shapes).
   if(!a)return null;
-  const bee=copiedBeeTorsoHeadCircles(a);
-  if(bee&&bee.length){
-    // Approximate bee body as a convex hull of the torso/head circles.
-    const ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
-    const pts=[];
-    for(const h of bee){
-      const rr=Math.max(2,h.r);
-      for(let i=0;i<8;i++){
-        const t=(i/8)*Math.PI*2;
-        pts.push([h.x+Math.cos(t)*rr,h.y+Math.sin(t)*rr]);
-      }
-    }
-    // Simple radial sort around center for a closed loop.
-    const cx=a.x,cy=a.y;
-    pts.sort((p,q)=>Math.atan2(p[1]-cy,p[0]-cx)-Math.atan2(q[1]-cy,q[0]-cx));
-    return pts;
+  const ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
+  const ax=Number(a.x)||0,ay=Number(a.y)||0;
+  const stage=String(a.stage||"adult");
+  const fit=animalHitboxFit(a.type,stage);
+  const sleepFit=animalSleepCollisionScale(a);
+  const tight=0.78;
+
+  // Bees: long narrow polygon (thorax + head only — no wings/antennae).
+  if(["queenbee","workerbee","dronebee"].includes(a.type)){
+    const r=Math.max(6,Number(a.r)||14);
+    const mul={queenbee:1.15,workerbee:1.0,dronebee:0.95}[a.type]||1;
+    const halfW=r*0.22*mul*fit.body*tight;
+    // Head is at the front tip; body runs behind along -facing.
+    const nose=r*0.55*mul*fit.head*tight;
+    const tail=-r*0.85*mul*fit.len*tight;
+    const mid=r*0.05*mul;
+    const local=[
+      [nose, halfW*0.55],[nose*0.55, halfW],[mid, halfW*1.05],[tail*0.35, halfW*0.95],
+      [tail, halfW*0.45],[tail, -halfW*0.45],[tail*0.35, -halfW*0.95],[mid, -halfW*1.05],
+      [nose*0.55, -halfW],[nose, -halfW*0.55]
+    ];
+    return local.map(([lx,ly])=>[ax+ca*lx-sa*ly, ay+sa*lx+ca*ly]);
   }
+
+  // Vipers: head at origin, body polygon trails behind facing.
+  if(a.type==="snake"){
+    const r=Math.max(6,Number(a.r)||18);
+    const headW=r*(stage==="baby"?0.34:0.40)*fit.head*tight;
+    const bodyW=r*(stage==="baby"?0.28:0.34)*fit.body*tight;
+    const segs={baby:5,adult:6,boss:7,superboss:8,bigmomma:9}[stage]||6;
+    const spacing=r*(stage==="baby"?0.38:0.42);
+    const left=[], right=[];
+    // Nose tip slightly forward of head center
+    left.push([ax+ca*(headW*0.55)-sa*headW*0.35, ay+sa*(headW*0.55)+ca*headW*0.35]);
+    right.push([ax+ca*(headW*0.55)+sa*headW*0.35, ay+sa*(headW*0.55)-ca*headW*0.35]);
+    for(let i=0;i<=segs;i++){
+      const back=headW*0.2+i*spacing;
+      const w=i===0?headW:(bodyW*(1-i/(segs+2)*0.35));
+      left.push([ax-ca*back-sa*w, ay-sa*back+ca*w]);
+      right.push([ax-ca*back+sa*w, ay-sa*back-ca*w]);
+    }
+    return left.concat(right.reverse());
+  }
+
   const samples=animalBodyLocalSamples(a);
   const d=uploadedAnimalVisibleDimensions(a.type,a.stage);
-  const sleepFit=animalSleepCollisionScale(a);
-  const ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
   if(!samples||!samples.length||!d){
-    // Generic capsule fallback (no tail bias).
+    // Generic body+head diamond/capsule polygon (still not a circle).
     const r=Math.max(8,Number(a.r)||18);
-    const halfLen=r*1.05, halfW=r*0.72;
-    const local=[[-halfLen,-halfW],[halfLen,-halfW],[halfLen,halfW],[-halfLen,halfW]];
-    return local.map(([lx,ly])=>[a.x+ca*lx-sa*ly, a.y+sa*lx+ca*ly]);
+    const halfLen=r*1.05*fit.len*tight, halfW=r*0.55*fit.body*tight;
+    const local=[[-halfLen,0],[-halfLen*0.4,-halfW],[halfLen*0.55,-halfW*0.85],[halfLen,0],[halfLen*0.55,halfW*0.85],[-halfLen*0.4,halfW]];
+    return local.map(([lx,ly])=>[ax+ca*lx-sa*ly, ay+sa*lx+ca*ly]);
   }
-  // Build a stadium polygon fitted to species + stage silhouette.
-  const fit=animalHitboxFit(a.type,String(a.stage||"adult"));
-  const tight=0.82;
+
+  // Stadium polygon from silhouette samples (body + head only).
   const left=[], right=[];
+  const snakeShift=0; // non-snake
   for(let si=0;si<samples.length;si++){
     const [xf,rf]=samples[si];
     const headish=si>=samples.length-2;
     const forward=d.w*xf*sleepFit.len*(headish?fit.head:fit.len)*tight;
     const rr=Math.max(2.2, d.h*rf*sleepFit.radius*(headish?fit.head:fit.body)*tight);
     const px=-sa*rr, py=ca*rr;
-    const bx=a.x+ca*forward, by=a.y+sa*forward;
+    const bx=ax+ca*forward, by=ay+sa*forward;
     left.push([bx+px, by+py]);
     right.push([bx-px, by-py]);
   }
-  // Head cap (semicircle-ish around the front-most sample)
+  // Flat head face (2 points) instead of a circular nose cap
   const front=samples[samples.length-1];
   const fForward=d.w*front[0]*sleepFit.len*fit.head*tight;
   const fR=Math.max(2.2, d.h*front[1]*sleepFit.radius*fit.head*tight);
-  const fx=a.x+ca*fForward, fy=a.y+sa*fForward;
-  const headCap=[];
-  for(let i=1;i<=5;i++){
-    const t=(-Math.PI/2)+(i/6)*Math.PI; // from left to right around the nose
-    const lx=fR*Math.cos(t), ly=fR*Math.sin(t);
-    // rotate local (forward, side) into world
-    headCap.push([fx+ca*lx-sa*ly, fy+sa*lx+ca*ly]);
-  }
-  // Rear cap around the first body sample (not the dropped tail)
+  const fx=ax+ca*fForward, fy=ay+sa*fForward;
+  const headCap=[
+    [fx+ca*(fR*0.35)-sa*fR, fy+sa*(fR*0.35)+ca*fR],
+    [fx+ca*(fR*0.85), fy+sa*(fR*0.85)],
+    [fx+ca*(fR*0.35)+sa*fR, fy+sa*(fR*0.35)-ca*fR]
+  ];
   const rear=samples[0];
   const rForward=d.w*rear[0]*sleepFit.len*fit.len*tight;
   const rR=Math.max(2.2, d.h*rear[1]*sleepFit.radius*fit.body*tight);
-  const rx=a.x+ca*rForward, ry=a.y+sa*rForward;
-  const rearCap=[];
-  for(let i=1;i<=5;i++){
-    const t=(Math.PI/2)+(i/6)*Math.PI; // around the rear of body section
-    const lx=rR*Math.cos(t), ly=rR*Math.sin(t);
-    rearCap.push([rx+ca*lx-sa*ly, ry+sa*lx+ca*ly]);
-  }
-  // left (rear->front) + headCap + right reversed (front->rear) + rearCap
+  const rx=ax+ca*rForward, ry=ay+sa*rForward;
+  const rearCap=[
+    [rx-ca*(rR*0.2)-sa*rR, ry-sa*(rR*0.2)+ca*rR],
+    [rx-ca*(rR*0.55), ry-sa*(rR*0.55)],
+    [rx-ca*(rR*0.2)+sa*rR, ry-sa*(rR*0.2)-ca*rR]
+  ];
   return left.concat(headCap, right.reverse(), rearCap);
 }
 function circleAnimalPolyPenetration(cx,cy,cr,a){
@@ -1286,10 +1314,13 @@ function animalHitCircles(a) {
   const tight=0.82;
   const samples=animalBodyLocalSamples(a);
   if(d && samples && samples.length){
+    const snakeShift=a.type==="snake"?animalSnakeForwardShift(samples):0;
     return samples.map(([xf,rf],i)=>{
       const headish=i>=samples.length-2;
-      let forward=d.w*xf*sleepFit.len*(headish?fit.head:fit.len)*tight;
+      let forward=d.w*(xf-snakeShift)*sleepFit.len*(headish?fit.head:fit.len)*tight;
       if(a.type==="wolf"&&headish)forward+=5;
+      // Snake head sits on the entity; tiny nudge forward only.
+      if(a.type==="snake"&&headish)forward+=3;
       const rr=d.h*rf*sleepFit.radius*(headish?fit.head:fit.body)*tight;
       return{x:a.x+ca*forward,y:a.y+sa*forward,r:Math.max(2.2,rr)};
     });
@@ -1297,14 +1328,37 @@ function animalHitCircles(a) {
   const r=Math.max(4,Number(a?.r)||18),generic=[[-.05,.28],[.18,.30],[.40,.24]];
   return generic.map(([f,rad])=>({x:a.x+ca*f*r*fit.len*tight,y:a.y+sa*f*r*fit.len*tight,r:Math.max(2.2,r*rad*fit.body*tight)}));
 }
-function animalPhysicalCirclesBase(a){
-  // Polygon-shaped body+head samples (no tail).
-  if(!a)return[];
-  const polySamples=animalPolygonSampleCircles(a);
-  if(polySamples.length)return polySamples;
-  return animalTorsoHeadCircles(a).map(h=>({...h}));
+function animalPolyPolyPenetration(polyA,polyB){
+  // Deepest separation between two body polygons (vertex/edge samples into the other poly).
+  if(!polyA||!polyB||polyA.length<3||polyB.length<3)return null;
+  let best=null;
+  const probe=(poly,other)=>{
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i], q=poly[(i+1)%poly.length];
+      const pts=[[p[0],p[1]],[(p[0]+q[0])*.5,(p[1]+q[1])*.5]];
+      for(const [x,y] of pts){
+        const hit=rockCirclePolyPenetration(x,y,1.25,other);
+        if(hit&&hit.overlap>(best?.overlap||-1))best={nx:hit.nx,ny:hit.ny,overlap:hit.overlap,x,y,inside:hit.inside};
+      }
+    }
+  };
+  probe(polyA,polyB);probe(polyB,polyA);
+  return best;
 }
-
+function animalPhysicalCirclesBase(a){
+  // Legacy helper for systems that still iterate samples. Built ONLY from the
+  // body polygon outline (tiny edge pads) — never independent circle bodies.
+  if(!a)return[];
+  const poly=animalBodyPolygon(a);
+  if(!poly||poly.length<3)return[];
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+    const p=poly[i], q=poly[(i+1)%poly.length];
+    const edge=Math.hypot(q[0]-p[0],q[1]-p[1])||1;
+    out.push({x:(p[0]+q[0])*.5,y:(p[1]+q[1])*.5,r:Math.max(2.2,Math.min(7,edge*.28))});
+  }
+  return out;
+}
 function animalPhysicalCircles(a){
   return animalPhysicalCirclesBase(a).map(h=>({...h}));
 }
@@ -1377,12 +1431,19 @@ function animalVisibleHeadGeometries(a){
 }
 function animalSolidHeadGeometries(a){return animalVisibleHeadGeometries(a);}
 function animalFaceGeometry(a){
-  // Bite zone sits just in front of the head. Large stages + snakes need a
-  // generous zone so chase attacks still connect.
+  // Bite zone sits just in front of the head. Large stages need a generous zone
+  // so chase attacks still connect. Snakes are special: entity pos IS the head.
   const heads=animalVisibleHeadBaseGeometries(a),ang=Number(a?.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
   const stage=String(a?.stage||"adult");
   const stageMul={baby:1,adult:1.1,boss:1.25,superboss:1.45,bigmomma:1.7}[stage]||1.1;
-  const snakeMul=a?.type==="snake"?1.55:1;
+  const isSnake=a?.type==="snake";
+  const snakeMul=isSnake?1.35:1;
+  if(isSnake){
+    const r=Math.max(4,Number(a?.r)||18);
+    const attackR=Math.max(5.5, r*0.34*stageMul*snakeMul);
+    // Centered on the head with a small forward bite reach.
+    return{x:(Number(a?.x)||0)+ca*(attackR*0.35+4),y:(Number(a?.y)||0)+sa*(attackR*0.35+4),r:attackR};
+  }
   if(heads.length){
     const ax=Number(a?.x)||0,ay=Number(a?.y)||0;let front=heads[0],frontEdge=-Infinity;
     for(const h of heads){const along=(h.x-ax)*ca+(h.y-ay)*sa+h.r;if(along>frontEdge){frontEdge=along;front=h;}}
@@ -4859,16 +4920,19 @@ export class WorldRoom extends Room {
       if(!obj||obj.dead)return;
       // A ridden mount is already the player's collision body.
       if(player.ridingPetId&&isPet&&player.ridingPetId===objId)return;
-      let hit=null,bestOverlap=0;
-      for(const h of animalPhysicalCircles(obj)){
-        const d=dist(player.x,player.y,h.x,h.y),overlap=PLAYER_R*.82+h.r-d;
-        if(overlap>bestOverlap){bestOverlap=overlap;hit={h,d,overlap};}
-      }
-      if(!hit||hit.overlap<=0)return;
+      // Player (circle) vs animal body+head polygon.
+      const polyHit=circleAnimalPolyPenetration(player.x,player.y,PLAYER_R*.82,obj);
+      if(!polyHit||polyHit.overlap<=0)return;
+      const hit={overlap:polyHit.overlap,d:polyHit.distance,nx:polyHit.nx,ny:polyHit.ny};
 
       let mx=player.moveX||0,my=player.moveY||0,ml=Math.hypot(mx,my);
       if(ml>.05){mx/=ml;my/=ml;}else{mx=0;my=0;}
-      let nx,ny;if(hit.d>.10){nx=(player.x-hit.h.x)/hit.d;ny=(player.y-hit.h.y)/hit.d;}else if(ml>.05){nx=mx;ny=my;}else{const a=Number(player.angle)||0;nx=Math.cos(a);ny=Math.sin(a);}
+      let nx=hit.nx,ny=hit.ny;
+      if(!Number.isFinite(nx)||!Number.isFinite(ny)||(nx*nx+ny*ny)<1e-8){
+        if(ml>.05){nx=mx;ny=my;}else{const a=Number(player.angle)||0;nx=Math.cos(a);ny=Math.sin(a);}
+      }
+      // Push player outward from the animal body.
+      if(polyHit.inside){/* nx,ny already point out */}
       const movingInto=ml>.05&&(mx*(-nx)+my*(-ny))>.02;
       const correction=Math.min(hit.overlap+.45,8.5+Math.sqrt(Math.max(0,hit.overlap))*.55);
 
@@ -5067,21 +5131,18 @@ export class WorldRoom extends Room {
     if(!a||!b||a===b||a.dead||b.dead||a.hp<=0||b.hp<=0)return false;
     let moved=false;
     for(let pass=0;pass<2;pass++){
-      const ah=animalPhysicalCircles(a),bh=animalPhysicalCircles(b);
-      let best=null,bestOverlap=0;
-      for(const ca of ah)for(const cb of bh){
-        const dx=cb.x-ca.x,dy=cb.y-ca.y,rr=ca.r+cb.r,d2=dx*dx+dy*dy;
-        if(d2>=rr*rr)continue;
-        const d=Math.sqrt(Math.max(.0001,d2)),ov=rr-d;
-        if(ov>bestOverlap){bestOverlap=ov;best={dx,dy,d};}
-      }
-      if(!best||bestOverlap<=.01)break;
-      let nx=best.dx/best.d,ny=best.dy/best.d;
-      if(!Number.isFinite(nx)||!Number.isFinite(ny)){
+      const pa=animalBodyPolygon(a),pb=animalBodyPolygon(b);
+      const hit=animalPolyPolyPenetration(pa,pb);
+      if(!hit||hit.overlap<=.01)break;
+      let nx=hit.nx,ny=hit.ny;
+      if(!Number.isFinite(nx)||!Number.isFinite(ny)||(nx*nx+ny*ny)<1e-8){
         const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;nx=dx/d;ny=dy/d;
       }
+      // Ensure separation pushes A and B apart along center line when needed.
+      const fromAtoB=angTo(a.x,a.y,b.x,b.y);
+      if(nx*Math.cos(fromAtoB)+ny*Math.sin(fromAtoB)<0){nx=-nx;ny=-ny;}
       const wa=animalWeight(a),wb=animalWeight(b),ia=1/Math.max(.2,wa),ib=1/Math.max(.2,wb),sum=ia+ib||1;
-      const correction=Math.min(bestOverlap+.35,16);
+      const correction=Math.min(hit.overlap+.35,16);
       const ma=correction*(ia/sum),mb=correction*(ib/sum);
       a.x-=nx*ma;a.y-=ny*ma;b.x+=nx*mb;b.y+=ny*mb;moved=true;
     }

@@ -9386,12 +9386,18 @@ function animalSolidHeadHitboxes(a) {
   return animalVisibleHeadHitboxes(a);
 }
 function animalHeadHitbox(a) {
-  // Attack zone in front of the head — large stages and snakes get a bigger bite.
+  // Attack zone in front of the head. Snake entity pos IS the head.
   const heads=animalVisibleHeadBaseHitboxes(a);
   const ang=Number(a?.angle)||0, ca=Math.cos(ang), sa=Math.sin(ang);
   const stage=String(a?.stage||"adult");
   const stageMul={baby:1,adult:1.1,boss:1.25,superboss:1.45,bigmomma:1.7}[stage]||1.1;
-  const snakeMul=a?.type==="snake"?1.55:1;
+  const isSnake=a?.type==="snake";
+  const snakeMul=isSnake?1.35:1;
+  if(isSnake){
+    const r=Math.max(4,Number(a?.r)||18);
+    const attackR=Math.max(5.5,r*0.34*stageMul*snakeMul);
+    return {x:(Number(a?.x)||0)+ca*(attackR*0.35+4),y:(Number(a?.y)||0)+sa*(attackR*0.35+4),r:attackR};
+  }
   if(heads.length){
     let front=heads[0],frontEdge=-Infinity;
     const ax=Number(a?.x)||0, ay=Number(a?.y)||0;
@@ -18146,8 +18152,90 @@ function copiedBeeTorsoHeadHitboxes(a){
   });
 }
 
+
+function animalBodyPolygon(a){
+  if(!a)return null;
+  const ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
+  const ax=Number(a.x)||0,ay=Number(a.y)||0;
+  const stage=String(a.stage||"adult");
+  const fit=(typeof animalHitboxFit==="function")?animalHitboxFit(a.type,stage):{len:0.88,body:0.84,head:0.88};
+  const sleepFit=(typeof animalSleepCollisionScale==="function")?animalSleepCollisionScale(a):{len:1,radius:1};
+  const tight=0.78;
+  if(["queenbee","workerbee","dronebee"].includes(a.type)){
+    const r=Math.max(6,Number(a.r)||14);
+    const mul={queenbee:1.15,workerbee:1.0,dronebee:0.95}[a.type]||1;
+    const halfW=r*0.22*mul*(fit.body||1)*tight;
+    const nose=r*0.55*mul*(fit.head||1)*tight;
+    const tail=-r*0.85*mul*(fit.len||1)*tight;
+    const mid=r*0.05*mul;
+    const local=[[nose,halfW*0.55],[nose*0.55,halfW],[mid,halfW*1.05],[tail*0.35,halfW*0.95],[tail,halfW*0.45],[tail,-halfW*0.45],[tail*0.35,-halfW*0.95],[mid,-halfW*1.05],[nose*0.55,-halfW],[nose,-halfW*0.55]];
+    return local.map(([lx,ly])=>[ax+ca*lx-sa*ly,ay+sa*lx+ca*ly]);
+  }
+  if(a.type==="snake"){
+    const r=Math.max(6,Number(a.r)||18);
+    const headW=r*(stage==="baby"?0.34:0.40)*(fit.head||1)*tight;
+    const bodyW=r*(stage==="baby"?0.28:0.34)*(fit.body||1)*tight;
+    const segs={baby:5,adult:6,boss:7,superboss:8,bigmomma:9}[stage]||6;
+    const spacing=r*(stage==="baby"?0.38:0.42);
+    const left=[],right=[];
+    left.push([ax+ca*(headW*0.55)-sa*headW*0.35,ay+sa*(headW*0.55)+ca*headW*0.35]);
+    right.push([ax+ca*(headW*0.55)+sa*headW*0.35,ay+sa*(headW*0.55)-ca*headW*0.35]);
+    for(let i=0;i<=segs;i++){
+      const back=headW*0.2+i*spacing;
+      const ww=i===0?headW:(bodyW*(1-i/(segs+2)*0.35));
+      left.push([ax-ca*back-sa*ww,ay-sa*back+ca*ww]);
+      right.push([ax-ca*back+sa*ww,ay-sa*back-ca*ww]);
+    }
+    return left.concat(right.reverse());
+  }
+  // Fall back: silhouette from animalBodyHitboxes centers as a thin capsule poly
+  const hits=(typeof animalBodyHitboxes==="function")?animalBodyHitboxes(a):[];
+  if(hits&&hits.length>=2){
+    const left=[],right=[];
+    for(const hh of hits){
+      const rr=Math.max(2.5,Number(hh.r)||4)*0.92;
+      left.push([hh.x-sa*rr,hh.y+ca*rr]);
+      right.push([hh.x+sa*rr,hh.y-ca*rr]);
+    }
+    return left.concat(right.reverse());
+  }
+  const r=Math.max(8,Number(a.r)||18);
+  const halfLen=r*1.05,halfW=r*0.55;
+  const local=[[-halfLen,0],[-halfLen*0.4,-halfW],[halfLen*0.55,-halfW*0.85],[halfLen,0],[halfLen*0.55,halfW*0.85],[-halfLen*0.4,halfW]];
+  return local.map(([lx,ly])=>[ax+ca*lx-sa*ly,ay+sa*lx+ca*ly]);
+}
+function animalPolyPolyPenetration(polyA,polyB){
+  if(!polyA||!polyB||polyA.length<3||polyB.length<3)return null;
+  let best=null;
+  const probe=(poly,other)=>{
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length];
+      for(const [x,y] of [[p[0],p[1]],[(p[0]+q[0])*.5,(p[1]+q[1])*.5]]){
+        if(typeof rockCirclePolyPenetration!=="function")continue;
+        const hit=rockCirclePolyPenetration(x,y,1.25,other);
+        if(hit&&hit.overlap>(best?.overlap||-1))best={nx:hit.nx,ny:hit.ny,overlap:hit.overlap,x,y,inside:hit.inside};
+      }
+    }
+  };
+  probe(polyA,polyB);probe(polyB,polyA);
+  return best;
+}
 function animalBodyHitboxes(a) {
   if (!a) return [];
+
+  // Prefer polygon outline samples for ALL species (including snakes/bees).
+  if (typeof animalBodyPolygon === "function") {
+    const poly = animalBodyPolygon(a);
+    if (poly && poly.length >= 3) {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length];
+        const edge = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        out.push({ x: (p[0] + q[0]) * 0.5, y: (p[1] + q[1]) * 0.5, r: Math.max(2.2, Math.min(7, edge * 0.28)) });
+      }
+      return out;
+    }
+  }
 
   const beeCopy=copiedBeeTorsoHeadHitboxes(a);
   if(beeCopy) return beeCopy;
@@ -18170,7 +18258,7 @@ function animalBodyHitboxes(a) {
       dragon: [[-.42,.085],[-.28,.125],[-.11,.165],[.09,.175],[.29,.135],[.42,.090],[.56,.095],[.68,.090]],
       rabbit: [[-.38,.090],[-.24,.140],[-.07,.180],[.11,.190],[.28,.150],[.40,.105],[.54,.110],[.65,.100]],
       owl:    [[-.30,.150],[-.18,.205],[-.04,.235],[.12,.230],[.26,.190],[.36,.145],[.50,.140],[.60,.125]],
-      snake:  [[-.45,.145],[-.34,.175],[-.22,.195],[-.09,.205],[.04,.205],[.17,.200],[.30,.180],[.43,.150],[.56,.145],[.68,.130]],
+      snake:  [[-1.05,.12],[-.88,.13],[-.70,.14],[-.52,.145],[-.36,.14],[-.22,.13],[-.10,.12],[-.02,.11],[.06,.12],[.14,.11]],
       fox:    [[-.41,.100],[-.27,.155],[-.10,.205],[.09,.215],[.28,.165],[.42,.105],[.56,.105],[.67,.095]],
       wolf:   [[-.40,.110],[-.27,.170],[-.10,.225],[.09,.235],[.28,.180],[.40,.115],[.50,.100],[.58,.095]],
       bear:   [[-.37,.145],[-.24,.215],[-.07,.275],[.11,.285],[.29,.225],[.41,.155],[.55,.145],[.66,.130]],
@@ -18181,10 +18269,13 @@ function animalBodyHitboxes(a) {
       fennec: [[-.40,.080],[-.26,.125],[-.08,.165],[.10,.175],[.27,.135],[.40,.090],[.54,.095],[.65,.090]]
     }[a.type];
 
+    // Vipers: entity position is the HEAD — shift so last sample lands on origin.
+    const snakeShift = a.type === "snake" ? (Number(cfg[cfg.length - 1][0]) || 0) : 0;
     return cfg.map(([xFrac, rFrac], i) => {
       const headish = i >= cfg.length - 2;
-      let forward = dims.w * xFrac * (headish ? fit.head : fit.len) * sleepFit.len * tight;
+      let forward = dims.w * (xFrac - snakeShift) * (headish ? fit.head : fit.len) * sleepFit.len * tight;
       if (a.type === "wolf" && headish) forward += 5;
+      if (a.type === "snake" && headish) forward += 3;
       const rr = Math.max(2.2, dims.h * rFrac * sleepFit.radius * (headish ? fit.head : fit.body) * tight);
       return {
         x: a.x + ca * forward,
@@ -18237,13 +18328,20 @@ function deepestAnimalCircleOverlap(a, x, y, radius=0) {
 }
 
 function animalPhysicalHitboxesBase(a) {
-  // Movement collision uses the copied visible torso+head hitboxes only.
+  // Outline pads sampled from the body+head POLYGON only (not independent circles).
   if (!a) return [];
-  return animalTorsoHeadHitboxes(a).map(h => ({...h}));
+  const poly = (typeof animalBodyPolygon === "function") ? animalBodyPolygon(a) : null;
+  if (!poly || poly.length < 3) return [];
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const edge = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    out.push({ x: (p[0] + q[0]) * 0.5, y: (p[1] + q[1]) * 0.5, r: Math.max(2.2, Math.min(7, edge * 0.28)) });
+  }
+  return out;
 }
 
 function animalPhysicalHitboxes(a){
-  // Already includes the copied visible torso+head hitboxes; do not add any extra hidden head hitbox.
   return animalPhysicalHitboxesBase(a).map(h=>({...h}));
 }
 
@@ -18262,38 +18360,49 @@ function resolveAnimalPhysicalPair(a, b) {
 
   let moved = false;
 
-  // A couple of small solver passes are enough to prevent tunneling/stacking
-  // without causing a large CPU spike.
   for (let pass = 0; pass < 2; pass++) {
-    const ah = animalPhysicalHitboxes(a);
-    const bh = animalPhysicalHitboxes(b);
     let best = null;
     let bestOverlap = 0;
+    let nx = 0, ny = 0;
 
-    for (const ca of ah) {
-      for (const cb of bh) {
-        const dx = cb.x - ca.x, dy = cb.y - ca.y;
-        const rr = ca.r + cb.r;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= rr * rr) continue;
+    if (typeof animalBodyPolygon === "function" && typeof animalPolyPolyPenetration === "function") {
+      const hit = animalPolyPolyPenetration(animalBodyPolygon(a), animalBodyPolygon(b));
+      if (hit && hit.overlap > 0.01) {
+        bestOverlap = hit.overlap;
+        nx = hit.nx; ny = hit.ny;
+        best = { poly: true };
+      }
+    }
 
-        const d = Math.sqrt(Math.max(0.0001, d2));
-        const overlap = rr - d;
-        if (overlap > bestOverlap) {
-          bestOverlap = overlap;
-          best = { dx, dy, d, ca, cb };
+    if (!best) {
+      const ah = animalPhysicalHitboxes(a);
+      const bh = animalPhysicalHitboxes(b);
+      for (const ca of ah) {
+        for (const cb of bh) {
+          const dx = cb.x - ca.x, dy = cb.y - ca.y;
+          const rr = ca.r + cb.r;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr) continue;
+          const d = Math.sqrt(Math.max(0.0001, d2));
+          const overlap = rr - d;
+          if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            best = { dx, dy, d, ca, cb };
+            nx = dx / d; ny = dy / d;
+          }
         }
       }
     }
 
     if (!best || bestOverlap <= 0.01) break;
 
-    let nx = best.dx / best.d, ny = best.dy / best.d;
-    if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || (nx * nx + ny * ny) < 1e-8) {
       const dx = b.x - a.x, dy = b.y - a.y;
       const d = Math.hypot(dx, dy) || 1;
       nx = dx / d; ny = dy / d;
     }
+    const fromAtoB = Math.atan2(b.y - a.y, b.x - a.x);
+    if (nx * Math.cos(fromAtoB) + ny * Math.sin(fromAtoB) < 0) { nx = -nx; ny = -ny; }
 
     const wa = animalWeight(a), wb = animalWeight(b);
     const invA = 1 / Math.max(0.2, wa);
