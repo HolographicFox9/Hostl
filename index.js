@@ -145,6 +145,11 @@ async function loadAccountsFromFirebase() {
 
 // Start with empty, then load async before server accepts traffic
 let accountDb = emptyAccountDb();
+// Prevent the same achievement from being granted twice due to race conditions
+const pendingAchievementKeys = new Set();
+function achievementLockKey(userId, id) {
+  return `${String(userId || "")}::${String(id || "")}`;
+}
 let saveChain = Promise.resolve();
 let accountsLoaded = false;
 
@@ -1662,37 +1667,55 @@ app.post("/api/redeem-code", requireAccount, async (req, res) => {
 });
 
 async function rewardTesterKill(accountId) {
-  const a = accountDb.byId[String(accountId || "")];
+  const uid = String(accountId || "");
+  const a = accountDb.byId[uid];
   if (!a) return { granted:false, reason:"account_missing" };
   if (!a.achievements || typeof a.achievements !== "object") a.achievements = {};
   const achievementId = "tester_hunter_1";
-  if (a.achievements[achievementId]) return { granted:false, account:publicAccount(a) };
-  const goldCubits = 3000, saberCards = 100;
-  addGoldCubits(a, goldCubits);
-  if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
-  a.speciesCards.saber = Math.max(0, Math.floor(Number(a.speciesCards.saber)||0) + saberCards);
-  const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${saberCards} Saber Cards`;
-  a.achievements[achievementId] = { at:Date.now(), species:"saber", rewardSummary, serverVerified:true };
-  a.updatedAt = new Date().toISOString();
-  await saveAccounts();
-  return { granted:true, rewardSummary, goldCubits, saberCards, account:publicAccount(a) };
+  const lockKey = achievementLockKey(uid, achievementId);
+  if (a.achievements[achievementId] || pendingAchievementKeys.has(lockKey)) {
+    return { granted:false, account:publicAccount(a) };
+  }
+  pendingAchievementKeys.add(lockKey);
+  try {
+    const goldCubits = 3000, saberCards = 100;
+    addGoldCubits(a, goldCubits);
+    if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
+    a.speciesCards.saber = Math.max(0, Math.floor(Number(a.speciesCards.saber)||0) + saberCards);
+    const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${saberCards} Saber Cards`;
+    a.achievements[achievementId] = { at:Date.now(), species:"saber", rewardSummary, serverVerified:true };
+    a.updatedAt = new Date().toISOString();
+    await saveAccounts();
+    return { granted:true, rewardSummary, goldCubits, saberCards, account:publicAccount(a) };
+  } finally {
+    pendingAchievementKeys.delete(lockKey);
+  }
 }
 
 async function rewardOwnerKill(accountId) {
-  const a = accountDb.byId[String(accountId || "")];
+  const uid = String(accountId || "");
+  const a = accountDb.byId[uid];
   if (!a) return { granted:false, reason:"account_missing" };
   if (!a.achievements || typeof a.achievements !== "object") a.achievements = {};
   const achievementId = "owner_hunter_1";
-  if (a.achievements[achievementId]) return { granted:false, account:publicAccount(a) };
-  const goldCubits = 7500, viperCards = 250;
-  addGoldCubits(a, goldCubits);
-  if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
-  a.speciesCards.snake = Math.max(0, Math.floor(Number(a.speciesCards.snake)||0) + viperCards);
-  const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${viperCards} Viper Cards`;
-  a.achievements[achievementId] = { at:Date.now(), species:"snake", rewardSummary, serverVerified:true };
-  a.updatedAt = new Date().toISOString();
-  await saveAccounts();
-  return { granted:true, rewardSummary, goldCubits, viperCards, account:publicAccount(a) };
+  const lockKey = achievementLockKey(uid, achievementId);
+  if (a.achievements[achievementId] || pendingAchievementKeys.has(lockKey)) {
+    return { granted:false, account:publicAccount(a) };
+  }
+  pendingAchievementKeys.add(lockKey);
+  try {
+    const goldCubits = 7500, viperCards = 250;
+    addGoldCubits(a, goldCubits);
+    if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
+    a.speciesCards.snake = Math.max(0, Math.floor(Number(a.speciesCards.snake)||0) + viperCards);
+    const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${viperCards} Viper Cards`;
+    a.achievements[achievementId] = { at:Date.now(), species:"snake", rewardSummary, serverVerified:true };
+    a.updatedAt = new Date().toISOString();
+    await saveAccounts();
+    return { granted:true, rewardSummary, goldCubits, viperCards, account:publicAccount(a) };
+  } finally {
+    pendingAchievementKeys.delete(lockKey);
+  }
 }
 
 function verifiedAchievementReward(id,context={}){
@@ -1711,27 +1734,56 @@ function verifiedAchievementReward(id,context={}){
 }
 function applyVerifiedAchievement(a,id,context={}){
   if(!a.achievements||typeof a.achievements!=="object"||Array.isArray(a.achievements))a.achievements={};
-  if(a.achievements[id])return null;
-  const reward=verifiedAchievementReward(id,context); if(!reward)return null;
+  const key=String(id||"");
+  if(!key)return null;
+  // Already owned — never grant again
+  if(a.achievements[key])return null;
+  const reward=verifiedAchievementReward(key,context); if(!reward)return null;
+  // Mark immediately so concurrent calls see it as owned
   if(reward.goldCubits)addGoldCubits(a,reward.goldCubits);
   if(reward.cards&&reward.species){ensurePetProgressState(a);a.speciesCards[reward.species]=Math.max(0,Math.floor(Number(a.speciesCards[reward.species])||0)+reward.cards);}
   const bits=[];if(reward.goldCubits)bits.push(`+${reward.goldCubits} Gold Cubits`);if(reward.cards&&reward.species)bits.push(`+${reward.cards} ${reward.species} Cards`);
   const record={at:Date.now(),species:safeText(context?.species||reward.species||"",24).toLowerCase(),rewardSummary:bits.join(" · ")||"Achievement unlocked",serverVerified:true,rewardApplied:true,goldCubitsGranted:Math.max(0,Math.floor(Number(reward.goldCubits)||0)),cardsGranted:Math.max(0,Math.floor(Number(reward.cards)||0))};
-  a.achievements[id]=record;return {id,rewardSummary:record.rewardSummary,species:record.species,goldCubitsGranted:record.goldCubitsGranted,cardsGranted:record.cardsGranted};
+  a.achievements[key]=record;return {id:key,rewardSummary:record.rewardSummary,species:record.species,goldCubitsGranted:record.goldCubitsGranted,cardsGranted:record.cardsGranted};
 }
 async function recordVerifiedAchievement(userId,id,context={}){
-  const a=accountDb.byId[String(userId||"")];if(!a)return {granted:false};
-  ensurePetProgressState(a);const granted=[];const primary=applyVerifiedAchievement(a,safeText(id,64),context);if(primary)granted.push(primary);
+  const uid=String(userId||"");
+  const a=accountDb.byId[uid];
+  if(!a)return {granted:false};
   const sid=safeText(id,64);
-  if(sid.startsWith("tame_")&&sid!=="tame_all"){
-    const all=[...ACCOUNT_PET_TYPES].every(sp=>!!a.achievements[`tame_${sp}`]);if(all){const bonus=applyVerifiedAchievement(a,"tame_all",{});if(bonus)granted.push(bonus);}
+  if(!sid)return {granted:false,account:publicAccount(a)};
+
+  // Race-condition lock: if this achievement is already being processed, skip
+  const lockKey=achievementLockKey(uid,sid);
+  if(pendingAchievementKeys.has(lockKey) || (a.achievements && a.achievements[sid])){
+    return {granted:false,account:publicAccount(a),goldCubitsGranted:0};
   }
-  if(sid.startsWith("breed_")&&sid!=="breed_three"){
-    const n=[...ACCOUNT_PET_TYPES].filter(sp=>!!a.achievements[`breed_${sp}`]).length;if(n>=3){const bonus=applyVerifiedAchievement(a,"breed_three",{});if(bonus)granted.push(bonus);}
+  pendingAchievementKeys.add(lockKey);
+
+  try{
+    ensurePetProgressState(a);
+    const granted=[];
+    const primary=applyVerifiedAchievement(a,sid,context);
+    if(primary)granted.push(primary);
+
+    if(sid.startsWith("tame_")&&sid!=="tame_all"){
+      const all=[...ACCOUNT_PET_TYPES].every(sp=>!!a.achievements[`tame_${sp}`]);
+      if(all){const bonus=applyVerifiedAchievement(a,"tame_all",{});if(bonus)granted.push(bonus);}
+    }
+    if(sid.startsWith("breed_")&&sid!=="breed_three"){
+      const n=[...ACCOUNT_PET_TYPES].filter(sp=>!!a.achievements[`breed_${sp}`]).length;
+      if(n>=3){const bonus=applyVerifiedAchievement(a,"breed_three",{});if(bonus)granted.push(bonus);}
+    }
+
+    if(!granted.length)return {granted:false,account:publicAccount(a),goldCubitsGranted:0};
+
+    const goldCubitsGranted=granted.reduce((n,g)=>n+Math.max(0,Math.floor(Number(g?.goldCubitsGranted)||0)),0);
+    a.updatedAt=new Date().toISOString();
+    await saveAccounts();
+    return {granted:true,achievements:granted,goldCubitsGranted,account:publicAccount(a)};
+  } finally {
+    pendingAchievementKeys.delete(lockKey);
   }
-  if(!granted.length)return {granted:false,account:publicAccount(a),goldCubitsGranted:0};
-  const goldCubitsGranted=granted.reduce((n,g)=>n+Math.max(0,Math.floor(Number(g?.goldCubitsGranted)||0)),0);
-  a.updatedAt=new Date().toISOString();await saveAccounts();return {granted:true,achievements:granted,goldCubitsGranted,account:publicAccount(a)};
 }
 
 async function grantWorldAccountReward(userId,reward,source={}){

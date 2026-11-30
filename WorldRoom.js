@@ -519,7 +519,7 @@ function animalBalance(type){ return ANIMAL_BALANCE[type]||{hpMul:1,babyHpMul:1,
 function animalDamageTaken(type,stage,raw){raw=Math.max(0,Number(raw)||0);if(raw<=0)return 0;const speciesStage=stage==="bigmomma"?(BIG_MOMMA_DEF_MUL[type]??1):1;return Math.max(.1,raw*animalBalance(type).damageTaken*(ANIMAL_STAGE_DAMAGE_TAKEN[stage]??1)*speciesStage);}
 function queenBeeBiteDot(stage){return ({baby:8,adult:14,boss:22,superboss:32,bigmomma:48})[String(stage||"adult")]||14;}
 function dogWallStats(stage,level=1){const lv=Math.max(1,Number(level)||1),t={baby:{hp:90,base:10,per:1.5},adult:{hp:120,base:15,per:2},boss:{hp:165,base:22,per:2.8},superboss:{hp:220,base:30,per:3.8},bigmomma:{hp:280,base:40,per:5}}[stage]||{hp:120,base:15,per:2};const steps=stage==="superboss"?Math.floor((lv-1)/2):(lv-1);return{hp:t.hp,spikeDmg:t.base+steps*t.per};}
-function spikePrisonParams(stage,targetR=PLAYER_R){const s=uploadedAnimalStageKey(stage),mul={baby:.72,adult:1,boss:1.2,superboss:1.45,bigmomma:1.75}[s]||1;return{duration:10,count:8,ring:Math.max((targetR||PLAYER_R)+36,68*mul),wallR:clamp(12.5*mul,10,27),spin:1.2+mul*.18};}
+function spikePrisonParams(stage,targetR=PLAYER_R){const s=uploadedAnimalStageKey(stage),mul={baby:.72,adult:1,boss:1.28,superboss:1.55,bigmomma:1.95}[s]||1,count={baby:6,adult:8,boss:10,superboss:12,bigmomma:14}[s]||8;return{duration:10,count,ring:Math.max((targetR||PLAYER_R)+36,68*mul),wallR:clamp(12.5*mul,10,34),spin:1.2+mul*.18};}
 const PET_ABILITY_DAMAGE_TABLE={
 cat:{baby:{damage:15,per:2},adult:{damage:19,per:2},boss:{damage:30,per:2},superboss:{damage:35,per:2},bigmomma:{damage:50,per:2}},
 dragon:{baby:{damage:11,per:3},adult:{damage:20,per:3},boss:{damage:35,per:3},superboss:{damage:40,per:3},bigmomma:{damage:48,per:3}},
@@ -541,22 +541,28 @@ saber:{baby:{damage:34,per:1},adult:{damage:38,per:1},boss:{damage:47,per:1},sup
 function petStoneFruitStrengthMul(p){return 1+Math.max(0,Math.floor(Number(p?.stoneFruitStacks)||0))*.20;}
 function petStoneFruitMoveMul(p){return Math.max(.50,1-Math.max(0,Math.floor(Number(p?.stoneFruitStacks)||0))*.10);}
 function petAbilityStats(p){const type=p?.type||"",stage=["baby","adult","boss","superboss","bigmomma"].includes(p?.stage)?p.stage:"adult",lv=Math.max(1,Number(p?.level)||1),row=PET_ABILITY_DAMAGE_TABLE[type]?.[stage]||PET_ABILITY_DAMAGE_TABLE[type]?.adult||{},bonus=(lv-1)*(Number(row.per)||0),out={...row};if(Number.isFinite(row.damage))out.damage=row.damage+bonus;if(Number.isFinite(row.blast))out.blast=row.blast+bonus;if(Number.isFinite(row.ring))out.ring=row.ring+bonus;const strengthMul=petStoneFruitStrengthMul(p);for(const key of["damage","blast","ring","dot","sting","grab"])if(Number.isFinite(out[key]))out[key]*=strengthMul;return out;}
-const PET_ABILITY_STAGE_SIZE={baby:.58,adult:1,boss:1.30,superboss:1.65,bigmomma:2.05};
-const PET_PROJECTILE_STAGE_SIZE={baby:.64,adult:1,boss:1.24,superboss:1.48,bigmomma:1.76};
+const PET_ABILITY_STAGE_SIZE={baby:.58,adult:1,boss:1.45,superboss:2.10,bigmomma:3.20};
+const PET_PROJECTILE_STAGE_SIZE={baby:.64,adult:1,boss:1.40,superboss:2.00,bigmomma:3.00};
 function petAbilityStageSize(stage){return PET_ABILITY_STAGE_SIZE[["baby","adult","boss","superboss","bigmomma"].includes(stage)?stage:"adult"]||1;}
 function petProjectileStageSize(stage){return PET_PROJECTILE_STAGE_SIZE[["baby","adult","boss","superboss","bigmomma"].includes(stage)?stage:"adult"]||1;}
-function petAbilityRangeFor(p,adultBase,radiusMul=0){const stageBase=adultBase*petAbilityStageSize(p?.stage);const bodyExtra=Math.max(0,(Number(p?.r)||18)-18)*Math.max(0,Number(radiusMul)||0)*.22;return stageBase+bodyExtra;}
+// Specials scale with stage AND the animal's actual body radius so Big Momma blasts are huge.
+function petAbilityBodyScale(p){const r=Math.max(12,Number(p?.r)||18);return clamp(r/22,0.7,4.2);}
+function petAbilityRangeFor(p,adultBase,radiusMul=0){const stageBase=adultBase*petAbilityStageSize(p?.stage)*Math.max(1,petAbilityBodyScale(p)*.55);const bodyExtra=Math.max(0,(Number(p?.r)||18)-18)*Math.max(0,Number(radiusMul)||0)*.55;return stageBase+bodyExtra;}
+function wildAbilityProjectileRadius(a,base=18){return Math.max(base*0.55, base*petProjectileStageSize(a?.stage)*petAbilityBodyScale(a));}
 function wallDamageForTool(toolName,w){const t=TOOL[toolName]||TOOL.Fist;return w?.kind==="stoneSpike"?(t.stoneWall||.5):(t.woodWall||1);}
 function towerDamageForTool(toolName,tower){const t=TOOL[toolName]||TOOL.Fist;const base=Math.max(Number(t.woodWall)||1,Number(t.stoneWall)||.5);return Math.max(1,base*(String(tower?.kind||"")==="battlebot"?1.15:1));}
 
 // Keep online wildlife/card rarity in sync with the browser game.
 // Bearded Dragon remains a starter species and is not part of normal wild rarity spawning.
 const ANIMAL_RARITY={dog:"Common",seal:"Common",cat:"Common",rabbit:"Common",wolf:"Uncommon",bear:"Uncommon",fox:"Uncommon",boar:"Rare",deer:"Rare",owl:"Rare",snake:"Legendary",saber:"Legendary",clouded:"Rare",fennec:"Common",queenbee:"Rare",workerbee:"Uncommon",dronebee:"Common",dragon:"Starter"};
-const RARITY_WILD_WEIGHT={Common:5.0,Uncommon:2.5,Rare:1.15,Legendary:.32,Starter:.45};
+const RARITY_WILD_WEIGHT={Common:1.0,Uncommon:1.0,Rare:1.0,Legendary:1.0,Starter:1.0};
 const RARITY_CARD_WEIGHT={Common:2.4,Uncommon:1.5,Rare:.82,Legendary:.28,Starter:.55};
 const RARITY_TAME_CHANCE={Common:.50,Uncommon:.40,Rare:.28,Legendary:.18,Starter:.42};
 function animalRarity(type){return ANIMAL_RARITY[type]||"Common";}
-function randomWildSpecies(speciesList=WILD_SPECIES){return weighted((speciesList&&speciesList.length?speciesList:WILD_SPECIES).map(v=>({v,w:RARITY_WILD_WEIGHT[animalRarity(v)]||1})));}
+function randomWildSpecies(speciesList=WILD_SPECIES){
+  const list=(speciesList&&speciesList.length?speciesList:WILD_SPECIES);
+  return weighted(list.map(v=>({v,w:RARITY_WILD_WEIGHT[animalRarity(v)]||1})));
+}
 const WILD_SPECIES = ["fox","wolf","bear","cat","dog","seal","rabbit","owl","snake","deer","boar","saber","clouded","fennec","queenbee","workerbee","dronebee","dragon"];
 const WILD_PREY = {
   fox:new Set(["rabbit"]), wolf:new Set(["rabbit","deer","boar"]), bear:new Set(["rabbit","deer","boar"]),
@@ -565,6 +571,32 @@ const WILD_PREY = {
   fennec:new Set(), queenbee:new Set(), workerbee:new Set(), dronebee:new Set(), dragon:new Set(["rabbit","snake"]),
 };
 function wildCanPreyOn(predatorType,preyType){return !!predatorType&&!!preyType&&predatorType!==preyType&&!!WILD_PREY[predatorType]?.has(preyType);}
+// ---- Wildlife ecosystem diets ----
+const WILD_CARNIVORES=new Set(["fox","wolf","bear","snake","saber","clouded"]);
+const WILD_HERBIVORES=new Set(["deer","boar","rabbit","seal"]);
+const WILD_OMNIVORES=new Set(["dog","cat","owl","dragon","fennec"]);
+const WILD_HERD_SPECIES=new Set(["deer","boar"]);
+function wildDietKind(type){
+  if(WILD_CARNIVORES.has(type))return "carnivore";
+  if(WILD_HERBIVORES.has(type))return "herbivore";
+  if(WILD_OMNIVORES.has(type))return "omnivore";
+  if(type==="queenbee"||type==="workerbee"||type==="dronebee")return "pollinator";
+  return "omnivore";
+}
+// Meals needed before a carnivore is full: min 2, scales with body size + stage.
+function wildMealsNeeded(a){
+  if(!a)return 2;
+  const stageMul={baby:1,adult:1,boss:1.35,superboss:1.75,bigmomma:2.2}[String(a.stage||"adult")]||1;
+  const sizeMul=clamp((Number(a.r)||18)/20,0.85,3.2);
+  return Math.max(2, Math.round(2*sizeMul*stageMul));
+}
+function wildIsHungry(a){
+  if(!a)return false;
+  if((Number(a._digestUntil)||0)>0)return false; // digesting = full/asleep path
+  const need=wildMealsNeeded(a);
+  const meals=Math.max(0,Number(a._mealsEaten)||0);
+  return meals<need;
+}
 function randomAnimalGender(){return Math.random()<.5?"Male":"Female";}
 function canonicalAnimalGender(type,requested=""){if(type==="queenbee"||type==="workerbee")return "Female";if(type==="dronebee")return "Male";return requested==="Female"?"Female":requested==="Male"?"Male":randomAnimalGender();}
 
@@ -872,7 +904,20 @@ function preciseWeaponShape(p,poseKey,angle,attackT){
 }
 function precisePointSegmentDistance(px,py,ax,ay,bx,by){const vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,d=vx*vx+vy*vy,t=d>1e-8?clamp((wx*vx+wy*vy)/d,0,1):0,qx=ax+vx*t,qy=ay+vy*t;return Math.hypot(px-qx,py-qy);}
 function preciseShapeTouchesCircle(shape,x,y,r=0){if(!shape)return false;for(const c of shape.circles||[])if(dist(c.x,c.y,x,y)<=Math.max(0,r)+(c.r||0))return true;for(const s of shape.segments||[])if(precisePointSegmentDistance(x,y,s.ax,s.ay,s.bx,s.by)<=Math.max(0,r)+(s.r||0))return true;return false;}
-function preciseShapeTouchesAnimal(shape,a){for(const h of animalTargetDamageCircles({kind:"animal"},a))if(preciseShapeTouchesCircle(shape,h.x,h.y,h.r))return true;return false;}
+function preciseShapeTouchesAnimal(shape,a){
+  if(!shape||!a)return false;
+  // Polygon body+head first
+  for(const c of shape.circles||[])if(animalPolyTouchesCircle(a,c.x,c.y,c.r||0))return true;
+  for(const s of shape.segments||[]){
+    const len=Math.hypot(s.bx-s.ax,s.by-s.ay)||1,steps=Math.max(1,Math.ceil(len/5));
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,x=s.ax+(s.bx-s.ax)*t,y=s.ay+(s.by-s.ay)*t;
+      if(animalPolyTouchesCircle(a,x,y,s.r||0))return true;
+    }
+  }
+  for(const h of animalTargetDamageCircles({kind:"animal"},a))if(preciseShapeTouchesCircle(shape,h.x,h.y,h.r))return true;
+  return false;
+}
 function preciseShapeTouchesResource(shape,r){
   if(!shape||!r)return false;
   if(r.type==="rock"){
@@ -947,7 +992,7 @@ function petUpgradeMultiplier(p,stat){
 
 
 const ANIMAL_SLEEP_COLLISION_SCALE = Object.freeze({
-  snake:{len:.50,radius:.76},seal:{len:.90,radius:.80},rabbit:{len:.72,radius:.84},cat:{len:.76,radius:.86},dog:{len:.82,radius:.90},
+  snake:{len:1.08,radius:1.02},seal:{len:.90,radius:.80},rabbit:{len:.72,radius:.84},cat:{len:.76,radius:.86},dog:{len:.82,radius:.90},
   fox:{len:.76,radius:.86},wolf:{len:.79,radius:.89},bear:{len:.72,radius:.88},deer:{len:.78,radius:.86},
   boar:{len:.80,radius:.89},saber:{len:.80,radius:.88},clouded:{len:.78,radius:.87},fennec:{len:.76,radius:.85},
   owl:{len:.86,radius:.90},dragon:{len:.82,radius:.90}
@@ -960,35 +1005,46 @@ function animalSleepCollisionScale(a){
 function animalWeight(aOrType,stageMaybe=null){
   const type=typeof aOrType==="string"?aOrType:(aOrType?.type||"dog");
   const stage=stageMaybe||(typeof aOrType==="object"?aOrType?.stage:null)||"adult";
-  const stageMass={baby:.78,adult:1.35,boss:2.10,superboss:3.25,bigmomma:5.10}[stage]||1.35;
-  const speciesMass={rabbit:.58,cat:.72,fox:.82,dragon:.88,dog:1,owl:.72,deer:1.05,snake:.78,wolf:1.28,boar:1.42,saber:1.38,clouded:1.30,bear:1.75}[type]||1;
+  // Stage bulk: Super Boss / Big Momma are always massive for push purposes.
+  const stageMass={baby:.85,adult:1.40,boss:2.35,superboss:6.20,bigmomma:9.50}[stage]||1.40;
+  // Species density — bear/boar heavy even as babies; rabbit/cat/owl light.
+  const speciesMass={
+    rabbit:.42,cat:.52,fox:.70,dragon:.78,dog:.88,owl:.50,deer:.95,snake:.62,
+    wolf:1.22,boar:2.15,saber:1.30,clouded:1.18,bear:2.45,seal:1.20,fennec:.48,
+    queenbee:.38,workerbee:.32,dronebee:.34
+  }[type]||1;
   const d=uploadedAnimalVisibleDimensions(type,stage);
   let sizeMass=1;
   if(d){
     const area=Math.max(1,d.w*d.h);
-    sizeMass=Math.max(.82,Math.min(1.42,Math.sqrt(area/4200)));
+    sizeMass=Math.max(.75,Math.min(1.55,Math.sqrt(area/4200)));
   }else{
     const r=animalRadius(type,stage);
-    sizeMass=Math.max(.85,Math.min(1.4,r/34));
+    sizeMass=Math.max(.8,Math.min(1.5,r/34));
   }
-  let result=Math.max(.35,stageMass*speciesMass*sizeMass);
+  let result=Math.max(.28,stageMass*speciesMass*sizeMass);
   if(typeof aOrType==="object"&&aOrType&&"upWeight" in aOrType)result*=petUpgradeMultiplier(aOrType,"weight");
   return result;
 }
 function animalPushMobility(a){
+  // High = easy to shove. Super Boss / Big Momma stay nearly immovable.
+  const stage=String(a?.stage||"adult");
+  if(stage==="bigmomma")return 0.045;
+  if(stage==="superboss")return 0.065;
   const w=animalWeight(a);
-  return Math.max(.08,Math.min(.92,1/(.55+w)));
+  // Bear/boar babies still resist strongly via weight.
+  return Math.max(0.06,Math.min(0.95,1/(0.42+w*1.15)));
 }
 
 function animalHitboxFit(type,stage){
+  // Stage-aware fit: boxes grow with age but stay tighter than the full art bounds.
   const stageFit={
-    baby:{len:1.04,body:1.04,head:1.08},
-    adult:{len:.90,body:.90,head:.88},
-    // Large stages already use larger visible art; avoid double-inflating collision.
-    boss:{len:.99,body:1.00,head:1.02},
-    superboss:{len:1.00,body:1.00,head:1.03},
-    bigmomma:{len:1.01,body:1.00,head:1.04}
-  }[stage]||{len:1.04,body:1.04,head:1.08};
+    baby:{len:0.92,body:0.90,head:0.94},
+    adult:{len:0.86,body:0.84,head:0.88},
+    boss:{len:0.88,body:0.86,head:0.92},
+    superboss:{len:0.90,body:0.88,head:0.94},
+    bigmomma:{len:0.92,body:0.90,head:0.96}
+  }[stage]||{len:0.88,body:0.86,head:0.90};
 
   const speciesFit={
     dog:{len:1.02,body:1.03,head:1.04},
@@ -1027,78 +1083,244 @@ function animalSpawnFootprint(type,stage){
 }
 
 const BEE_COPIED_TORSO_HEAD = Object.freeze({
-  baby:{queenbee:[[-.145,1.235],[1.076,.913]],workerbee:[[-.126,1.071],[.933,.791]],dronebee:[[-.111,.941],[.820,.696]]},
-  adult:{queenbee:[[-.123,1.235],[.917,1.051]],workerbee:[[-.107,1.071],[.795,.911]],dronebee:[[-.094,.941],[.699,.801]]},
-  boss:{queenbee:[[-.169,1.245],[.860,1.045]],workerbee:[[-.146,1.080],[.746,.906]],dronebee:[[-.129,.949],[.655,.797]]},
-  superboss:{queenbee:[[-.100,1.270],[.945,1.071]],workerbee:[[-.087,1.102],[.820,.929]],dronebee:[[-.076,.968],[.721,.816]]},
-  bigmomma:{queenbee:[[-.050,1.193],[.931,1.005]],workerbee:[[-.044,1.034],[.808,.872]],dronebee:[[-.038,.909],[.710,.766]]}
+  // [forward, radius] in units of animal.r.
+  // Body = narrow thorax only (no wings). Head samples are SMALLER radius and
+  // stretched further forward so the box is long in the head direction, not wide.
+  // Layout: body, mid-head, tip-of-head
+  baby:{
+    queenbee:[[-.04,.34],[.48,.28],[.92,.24]],
+    workerbee:[[-.04,.30],[.44,.24],[.84,.20]],
+    dronebee:[[-.04,.28],[.40,.22],[.78,.18]]
+  },
+  adult:{
+    queenbee:[[-.04,.36],[.52,.30],[.98,.26]],
+    workerbee:[[-.04,.32],[.48,.26],[.90,.22]],
+    dronebee:[[-.04,.30],[.44,.24],[.84,.20]]
+  },
+  boss:{
+    queenbee:[[-.04,.38],[.54,.32],[1.02,.28]],
+    workerbee:[[-.04,.34],[.50,.28],[.94,.24]],
+    dronebee:[[-.04,.32],[.46,.26],[.88,.22]]
+  },
+  superboss:{
+    queenbee:[[-.04,.40],[.56,.34],[1.06,.30]],
+    workerbee:[[-.04,.36],[.52,.30],[.98,.26]],
+    dronebee:[[-.04,.34],[.48,.28],[.92,.24]]
+  },
+  bigmomma:{
+    queenbee:[[-.04,.42],[.58,.36],[1.10,.32]],
+    workerbee:[[-.04,.38],[.54,.32],[1.02,.28]],
+    dronebee:[[-.04,.36],[.50,.30],[.96,.26]]
+  }
 });
 function copiedBeeTorsoHeadCircles(a){
   if(!a || !["queenbee","workerbee","dronebee"].includes(a.type)) return null;
   const stage=(a.stage==="baby"||a.stage==="boss"||a.stage==="superboss"||a.stage==="bigmomma")?a.stage:"adult";
   const pair=BEE_COPIED_TORSO_HEAD[stage]?.[a.type]; if(!pair)return null;
   const r=Math.max(4,Number(a.r)||18),ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
-  return pair.map(([forward,rad])=>({x:(Number(a.x)||0)+ca*forward*r,y:(Number(a.y)||0)+sa*forward*r,r:rad*r}));
+  // Stretch along facing; keep lateral size from the smaller radii.
+  return pair.map(([forward,rad],i)=>{
+    const tip=i===pair.length-1;
+    const extra=tip?3:0;
+    return{x:(Number(a.x)||0)+ca*(forward*r+extra),y:(Number(a.y)||0)+sa*(forward*r+extra),r:Math.max(2.2,rad*r)};
+  });
 }
+
+
+// ========== ANIMAL POLYGON HITBOXES (body + head, NO tails) ==========
+// Circles were unreliable on long / skinny species. Each animal now uses a
+// closed polygon built from the visible body+head silhouette samples only.
+const ANIMAL_SILHOUETTE_CFG = Object.freeze({
+  // Last 1-2 samples are the HEAD (explicit). Body samples stay behind.
+  dog:[[-.40,.105],[-.27,.165],[-.11,.215],[.08,.225],[.27,.175],[.41,.120],[.55,.115],[.66,.100]],
+  seal:[[-.40,.125],[-.27,.185],[-.10,.235],[.09,.245],[.28,.190],[.41,.135],[.55,.125],[.66,.110]],
+  cat:[[-.40,.100],[-.27,.155],[-.10,.205],[.09,.215],[.28,.165],[.41,.110],[.55,.105],[.66,.095]],
+  dragon:[[-.42,.085],[-.28,.125],[-.11,.165],[.09,.175],[.29,.135],[.42,.090],[.56,.095],[.68,.090]],
+  rabbit:[[-.38,.090],[-.24,.140],[-.07,.180],[.11,.190],[.28,.150],[.40,.105],[.54,.110],[.65,.100]],
+  owl:[[-.30,.150],[-.18,.205],[-.04,.235],[.12,.230],[.26,.190],[.36,.145],[.50,.140],[.60,.125]],
+  snake:[[-.45,.145],[-.34,.175],[-.22,.195],[-.09,.205],[.04,.205],[.17,.200],[.30,.180],[.43,.150],[.56,.145],[.68,.130]],
+  fox:[[-.41,.100],[-.27,.155],[-.10,.205],[.09,.215],[.28,.165],[.42,.105],[.56,.105],[.67,.095]],
+  wolf:[[-.40,.110],[-.27,.170],[-.10,.225],[.09,.235],[.28,.180],[.40,.115],[.50,.100],[.58,.095]],
+  bear:[[-.37,.145],[-.24,.215],[-.07,.275],[.11,.285],[.29,.225],[.41,.155],[.55,.145],[.66,.130]],
+  deer:[[-.40,.075],[-.26,.115],[-.09,.155],[.10,.165],[.28,.125],[.41,.085],[.55,.090],[.66,.085]],
+  boar:[[-.38,.135],[-.24,.205],[-.07,.255],[.11,.265],[.29,.210],[.41,.145],[.55,.135],[.66,.120]],
+  saber:[[-.40,.105],[-.27,.160],[-.10,.210],[.09,.220],[.28,.170],[.41,.115],[.55,.110],[.67,.100]],
+  clouded:[[-.40,.095],[-.27,.150],[-.10,.200],[.09,.210],[.28,.160],[.41,.105],[.55,.100],[.66,.095]],
+  fennec:[[-.40,.080],[-.26,.125],[-.08,.165],[.10,.175],[.27,.135],[.40,.090],[.54,.095],[.65,.090]]
+});
+// How many rear silhouette samples to drop so the tail is not part of the hitbox.
+// Snake is an exception: its whole length is head+body/tail, so the tail IS the hitbox.
+function animalTailDropCount(type){
+  if(type==="snake")return 0;          // full length counts
+  if(type==="dragon"||type==="seal")return 2;
+  if(["queenbee","workerbee","dronebee","owl"].includes(type))return 0; // no real tail
+  return 1; // most quadrupeds: drop rearmost sample
+}
+function animalBodyLocalSamples(a){
+  if(!a)return[];
+  if(["queenbee","workerbee","dronebee"].includes(a.type)){
+    // Bees already use torso/head copies with no tail.
+    return null;
+  }
+  const cfg=ANIMAL_SILHOUETTE_CFG[a.type];
+  if(!cfg||!cfg.length)return[];
+  const drop=Math.min(animalTailDropCount(a.type), Math.max(0,cfg.length-3));
+  return cfg.slice(drop);
+}
+function animalBodyPolygon(a){
+  if(!a)return null;
+  const bee=copiedBeeTorsoHeadCircles(a);
+  if(bee&&bee.length){
+    // Approximate bee body as a convex hull of the torso/head circles.
+    const ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
+    const pts=[];
+    for(const h of bee){
+      const rr=Math.max(2,h.r);
+      for(let i=0;i<8;i++){
+        const t=(i/8)*Math.PI*2;
+        pts.push([h.x+Math.cos(t)*rr,h.y+Math.sin(t)*rr]);
+      }
+    }
+    // Simple radial sort around center for a closed loop.
+    const cx=a.x,cy=a.y;
+    pts.sort((p,q)=>Math.atan2(p[1]-cy,p[0]-cx)-Math.atan2(q[1]-cy,q[0]-cx));
+    return pts;
+  }
+  const samples=animalBodyLocalSamples(a);
+  const d=uploadedAnimalVisibleDimensions(a.type,a.stage);
+  const sleepFit=animalSleepCollisionScale(a);
+  const ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
+  if(!samples||!samples.length||!d){
+    // Generic capsule fallback (no tail bias).
+    const r=Math.max(8,Number(a.r)||18);
+    const halfLen=r*1.05, halfW=r*0.72;
+    const local=[[-halfLen,-halfW],[halfLen,-halfW],[halfLen,halfW],[-halfLen,halfW]];
+    return local.map(([lx,ly])=>[a.x+ca*lx-sa*ly, a.y+sa*lx+ca*ly]);
+  }
+  // Build a stadium polygon fitted to species + stage silhouette.
+  const fit=animalHitboxFit(a.type,String(a.stage||"adult"));
+  const tight=0.82;
+  const left=[], right=[];
+  for(let si=0;si<samples.length;si++){
+    const [xf,rf]=samples[si];
+    const headish=si>=samples.length-2;
+    const forward=d.w*xf*sleepFit.len*(headish?fit.head:fit.len)*tight;
+    const rr=Math.max(2.2, d.h*rf*sleepFit.radius*(headish?fit.head:fit.body)*tight);
+    const px=-sa*rr, py=ca*rr;
+    const bx=a.x+ca*forward, by=a.y+sa*forward;
+    left.push([bx+px, by+py]);
+    right.push([bx-px, by-py]);
+  }
+  // Head cap (semicircle-ish around the front-most sample)
+  const front=samples[samples.length-1];
+  const fForward=d.w*front[0]*sleepFit.len*fit.head*tight;
+  const fR=Math.max(2.2, d.h*front[1]*sleepFit.radius*fit.head*tight);
+  const fx=a.x+ca*fForward, fy=a.y+sa*fForward;
+  const headCap=[];
+  for(let i=1;i<=5;i++){
+    const t=(-Math.PI/2)+(i/6)*Math.PI; // from left to right around the nose
+    const lx=fR*Math.cos(t), ly=fR*Math.sin(t);
+    // rotate local (forward, side) into world
+    headCap.push([fx+ca*lx-sa*ly, fy+sa*lx+ca*ly]);
+  }
+  // Rear cap around the first body sample (not the dropped tail)
+  const rear=samples[0];
+  const rForward=d.w*rear[0]*sleepFit.len*fit.len*tight;
+  const rR=Math.max(2.2, d.h*rear[1]*sleepFit.radius*fit.body*tight);
+  const rx=a.x+ca*rForward, ry=a.y+sa*rForward;
+  const rearCap=[];
+  for(let i=1;i<=5;i++){
+    const t=(Math.PI/2)+(i/6)*Math.PI; // around the rear of body section
+    const lx=rR*Math.cos(t), ly=rR*Math.sin(t);
+    rearCap.push([rx+ca*lx-sa*ly, ry+sa*lx+ca*ly]);
+  }
+  // left (rear->front) + headCap + right reversed (front->rear) + rearCap
+  return left.concat(headCap, right.reverse(), rearCap);
+}
+function circleAnimalPolyPenetration(cx,cy,cr,a){
+  const poly=animalBodyPolygon(a);
+  if(!poly||poly.length<3)return null;
+  return rockCirclePolyPenetration(cx,cy,cr,poly);
+}
+function pointHitsAnimalPoly(px,py,a){
+  const poly=animalBodyPolygon(a);
+  if(!poly||poly.length<3)return false;
+  return rockPointInsidePoly(px,py,poly);
+}
+function animalPolyTouchesCircle(a,x,y,r=0){
+  const hit=circleAnimalPolyPenetration(x,y,Math.max(0,r),a);
+  return !!(hit&&hit.overlap>0);
+}
+function animalPolyOverlapDepth(a,x,y,r=0){
+  const hit=circleAnimalPolyPenetration(x,y,Math.max(0,r),a);
+  return hit?hit.overlap:0;
+}
+// Sample small circles along the body polygon so legacy circle-based systems
+// still resolve, but the overall shape matches the polygon (no tail).
+function animalPolygonSampleCircles(a){
+  const poly=animalBodyPolygon(a);
+  if(!poly||poly.length<3)return[];
+  const out=[];
+  const step=Math.max(4, Math.floor(poly.length/10));
+  for(let i=0;i<poly.length;i+=Math.max(1,Math.floor(poly.length/8))){
+    const p=poly[i], q=poly[(i+1)%poly.length];
+    const mx=(p[0]+q[0])*.5, my=(p[1]+q[1])*.5;
+    const edge=Math.hypot(q[0]-p[0], q[1]-p[1])||1;
+    out.push({x:mx,y:my,r:Math.max(3, edge*.35)});
+  }
+  // Center body sample for solid interior contact
+  out.push({x:Number(a.x)||0,y:Number(a.y)||0,r:Math.max(6,(Number(a.r)||18)*.28)});
+  return out;
+}
+
 
 function animalHitCircles(a) {
+  // Body + head only. Fit scales with species + stage so collision matches the art size.
   const beeCopy=copiedBeeTorsoHeadCircles(a); if(beeCopy)return beeCopy;
   const ang=a?.angle||0,ca=Math.cos(ang),sa=Math.sin(ang);
-  // 739: body/head copies keep the renderer's exact scale; no extra fit/enlargement.
-  const fit={len:1,body:1,head:1};
+  const stage=String(a?.stage||"adult");
   const d=uploadedAnimalVisibleDimensions(a?.type,a?.stage);
   const sleepFit=animalSleepCollisionScale(a);
-
-  if(d){
-    // Per-species Ref-silhouette copies. These stay inside the art instead of using oversized generic bubbles.
-    const cfg={
-      dog:[[-.40,.105],[-.27,.165],[-.11,.215],[.08,.225],[.27,.175],[.41,.120]],
-      seal:[[-.40,.125],[-.27,.185],[-.10,.235],[.09,.245],[.28,.190],[.41,.135]],
-      cat:[[-.40,.100],[-.27,.155],[-.10,.205],[.09,.215],[.28,.165],[.41,.110]],
-      dragon:[[-.42,.085],[-.28,.125],[-.11,.165],[.09,.175],[.29,.135],[.42,.090]],
-      rabbit:[[-.38,.090],[-.24,.140],[-.07,.180],[.11,.190],[.28,.150],[.40,.105]],
-      owl:[[-.30,.150],[-.18,.205],[-.04,.235],[.12,.230],[.26,.190],[.36,.145]],
-      snake:[[-.45,.145],[-.34,.175],[-.22,.195],[-.09,.205],[.04,.205],[.17,.200],[.30,.180],[.43,.150]],
-      fox:[[-.41,.100],[-.27,.155],[-.10,.205],[.09,.215],[.28,.165],[.42,.105]],
-      wolf:[[-.40,.110],[-.27,.170],[-.10,.225],[.09,.235],[.28,.180],[.42,.120]],
-      bear:[[-.37,.145],[-.24,.215],[-.07,.275],[.11,.285],[.29,.225],[.41,.155]],
-      deer:[[-.40,.075],[-.26,.115],[-.09,.155],[.10,.165],[.28,.125],[.41,.085]],
-      boar:[[-.38,.135],[-.24,.205],[-.07,.255],[.11,.265],[.29,.210],[.41,.145]],
-      saber:[[-.40,.105],[-.27,.160],[-.10,.210],[.09,.220],[.28,.170],[.41,.115]],
-      clouded:[[-.40,.095],[-.27,.150],[-.10,.200],[.09,.210],[.28,.160],[.41,.105]],
-      fennec:[[-.40,.080],[-.26,.125],[-.08,.165],[.10,.175],[.27,.135],[.40,.090]]
-    }[a.type];
-
-    return cfg.map(([xf,rf],i)=>{
-      const headish=i>=cfg.length-2;
-      const forward=d.w*xf*(headish?fit.head:fit.len)*sleepFit.len;
-      const rr=d.h*rf*sleepFit.radius;
-      return{x:a.x+ca*forward,y:a.y+sa*forward,r:rr};
+  const fit=animalHitboxFit(a?.type,stage);
+  // Global tighten so boxes hug the silhouette (stage still scales via dimensions).
+  const tight=0.82;
+  const samples=animalBodyLocalSamples(a);
+  if(d && samples && samples.length){
+    return samples.map(([xf,rf],i)=>{
+      const headish=i>=samples.length-2;
+      let forward=d.w*xf*sleepFit.len*(headish?fit.head:fit.len)*tight;
+      if(a.type==="wolf"&&headish)forward+=5;
+      const rr=d.h*rf*sleepFit.radius*(headish?fit.head:fit.body)*tight;
+      return{x:a.x+ca*forward,y:a.y+sa*forward,r:Math.max(2.2,rr)};
     });
   }
-
-  // Unknown/future species fallback only. Every active species is covered above;
-  // never revive the old species-radius collision table here.
-  const r=Math.max(4,Number(a?.r)||18),generic=[[-.22,.30],[.08,.34],[.37,.27],[.61,.19]];
-  return generic.map(([f,rad])=>({x:a.x+ca*f*r,y:a.y+sa*f*r,r:r*rad}));
+  const r=Math.max(4,Number(a?.r)||18),generic=[[-.05,.28],[.18,.30],[.40,.24]];
+  return generic.map(([f,rad])=>({x:a.x+ca*f*r*fit.len*tight,y:a.y+sa*f*r*fit.len*tight,r:Math.max(2.2,r*rad*fit.body*tight)}));
 }
 function animalPhysicalCirclesBase(a){
-  // Movement collision uses the copied visible torso+head hitboxes only.
+  // Polygon-shaped body+head samples (no tail).
   if(!a)return[];
+  const polySamples=animalPolygonSampleCircles(a);
+  if(polySamples.length)return polySamples;
   return animalTorsoHeadCircles(a).map(h=>({...h}));
 }
 
 function animalPhysicalCircles(a){
-  // Already includes the copied visible torso+head hitboxes; do not add any extra hidden head hitbox.
   return animalPhysicalCirclesBase(a).map(h=>({...h}));
 }
 function animalMeleeTouch(a,px,py,range,angle,maxFacing=1.05){
+  // Prefer true polygon contact, then fall back to samples.
+  if(animalPolyTouchesCircle(a,px,py,range)){
+    // Still require facing so rear hits feel fair
+    if(facing(px,py,angle,a.x,a.y,maxFacing+0.15))return true;
+  }
   for(const h of animalTargetDamageCircles({kind:"animal"},a)){
     if(dist(px,py,h.x,h.y)<range+h.r&&facing(px,py,angle,h.x,h.y,maxFacing))return true;
   }
   return false;
 }
 function animalProjectileTouch(a,x,y,radius=0){
+  if(animalPolyTouchesCircle(a,x,y,radius))return true;
   for(const h of animalTargetDamageCircles({kind:"animal"},a))if(dist(x,y,h.x,h.y)<radius+h.r)return true;
   return false;
 }
@@ -1107,15 +1329,16 @@ function animalHeadCopyPartCount(a){
   const hits=animalHitCircles(a),total=hits.length;
   if(!total)return 0;
   if(["queenbee","workerbee","dronebee"].includes(a.type))return 1;
+  // Last samples are the explicit head circles for every species.
   return Math.min(total,2);
 }
 function animalTorsoHeadCopyPartCount(a){
+  // animalHitCircles is already body+head only (tails removed).
   if(!a)return 0;
   const hits=animalHitCircles(a),total=hits.length;
   if(!total)return 0;
-  if(a.type==="snake")return total;
   if(["queenbee","workerbee","dronebee"].includes(a.type))return total;
-  return total<=2?total:total-1;
+  return total; // full body+head chain, no tail samples remain
 }
 function expandCopiedAnimalCrossSection(a,h){
   const ang=Number(a?.angle)||0,sa=Math.sin(ang),ca=Math.cos(ang),type=String(a?.type||""),stage=String(a?.stage||"");
@@ -1154,23 +1377,36 @@ function animalVisibleHeadGeometries(a){
 }
 function animalSolidHeadGeometries(a){return animalVisibleHeadGeometries(a);}
 function animalFaceGeometry(a){
-  // Bite/attack range is a separate contact zone immediately in front of the
-  // solid head copy, never a replacement for the head collision itself.
+  // Bite zone sits just in front of the head. Large stages + snakes need a
+  // generous zone so chase attacks still connect.
   const heads=animalVisibleHeadBaseGeometries(a),ang=Number(a?.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
+  const stage=String(a?.stage||"adult");
+  const stageMul={baby:1,adult:1.1,boss:1.25,superboss:1.45,bigmomma:1.7}[stage]||1.1;
+  const snakeMul=a?.type==="snake"?1.55:1;
   if(heads.length){
     const ax=Number(a?.x)||0,ay=Number(a?.y)||0;let front=heads[0],frontEdge=-Infinity;
     for(const h of heads){const along=(h.x-ax)*ca+(h.y-ay)*sa+h.r;if(along>frontEdge){frontEdge=along;front=h;}}
-    const attackR=Math.max(2.2,front.r*.34),forward=front.r+attackR*.72;
+    const attackR=Math.max(5.5, front.r*0.72*stageMul*snakeMul);
+    const forward=front.r*0.35+attackR*0.55;
     return{x:front.x+ca*forward,y:front.y+sa*forward,r:attackR};
   }
   const r=Math.max(4,Number(a?.r)||18);
-  return{x:(Number(a?.x)||0)+ca*r*1.28,y:(Number(a?.y)||0)+sa*r*1.28,r:Math.max(2.2,r*.14)};
+  return{x:(Number(a?.x)||0)+ca*r*1.15,y:(Number(a?.y)||0)+sa*r*1.15,r:Math.max(5.5,r*.28*stageMul*snakeMul)};
 }
 function animalSolidHeadGeometry(a){const hs=animalSolidHeadGeometries(a);if(!hs.length)return null;return hs.reduce((best,h)=>!best||h.r>best.r?h:best,null);}
 function animalTargetDamageCircles(ref,target){
   if(!target)return[];
   if(ref?.kind==="animal"||ref?.kind==="pet"){
+    // Damage against animals uses body+head polygon samples (no tail).
+    const samples=animalPolygonSampleCircles(target);
+    if(samples.length)return samples;
     return animalTorsoHeadCircles(target).map(h=>({...h}));
+  }
+  // When the target itself is an animal/pet being hit by a player/projectile,
+  // callers should prefer animalPolyTouchesCircle; samples still help legacy paths.
+  if(PET_TYPES[target.type]&&target.stage){
+    const samples=animalPolygonSampleCircles(target);
+    if(samples.length)return samples;
   }
   const rr=ref?.kind==="player"?PLAYER_R*.82:Math.max(2,(target.r||16)*.78);
   return[{x:target.x,y:target.y,r:rr}];
@@ -1180,10 +1416,34 @@ function animalAttackContact(a,ref,target,extraGrace=0){
   if(ref?.kind==="player"&&(target.dead||target.health<=0))return false;
   if(ref?.kind==="pet"&&(target.dead||target.hp<=0))return false;
   const h=animalFaceGeometry(a),grace=Math.max(0,Number(extraGrace)||0);
-  for(const th of animalTargetDamageCircles(ref,target)){
+  const sizeGrace=Math.max(0,(Number(a.r)||18)-20)*0.45;
+  const isSnake=a.type==="snake";
+  const isLarge=["boss","superboss","bigmomma"].includes(String(a.stage||""));
+  const targets=animalTargetDamageCircles(ref,target);
+  for(const th of targets){
+    const d=dist(h.x,h.y,th.x,th.y);
     const toward=angTo(a.x,a.y,th.x,th.y);
-    if(Math.abs(angleDiff(a.angle||0,toward))>1.22)continue;
-    if(dist(h.x,h.y,th.x,th.y)<=h.r+th.r+2+grace)return true;
+    // Wide facing cone when close / large / snake so chase bites still land.
+    const angLim=(d<90||isSnake||isLarge)?1.95:1.35;
+    if(Math.abs(angleDiff(a.angle||0,toward))>angLim)continue;
+    if(d<=h.r+th.r+4+grace+sizeGrace)return true;
+  }
+  // Fallback: any solid head circle overlapping the target (covers long bodies).
+  for(const head of animalVisibleHeadGeometries(a)){
+    for(const th of targets){
+      if(dist(head.x,head.y,th.x,th.y)<=head.r+th.r+6+grace+sizeGrace)return true;
+    }
+  }
+  // Snake: front third of body samples also count as strike range.
+  if(isSnake){
+    const samples=animalPolygonSampleCircles?.(a)||[];
+    const frontN=Math.max(2, Math.ceil(samples.length*0.35));
+    const front=samples.slice(-frontN);
+    for(const s of front){
+      for(const th of targets){
+        if(dist(s.x,s.y,th.x,th.y)<=s.r+th.r+8+grace)return true;
+      }
+    }
   }
   return false;
 }
@@ -1379,6 +1639,21 @@ function divingSuitOxygenMaxServer(p){const tier=clamp(Math.floor(Number(p?.divi
 function divingSuitOxygenDrainMulServer(p){return clamp(Math.floor(Number(p?.divingSuitTier)||0),0,3)>=3&&String(p?.divingSuitVariant||"")==="emerald"?.65:1;}
 function divingSuitSuffocationMulServer(p){return clamp(Math.floor(Number(p?.divingSuitTier)||0),0,3)>=3&&String(p?.divingSuitVariant||"")==="diamond"?.68:1;}
 function isPlacedVehicleWall(w){return !!placedVehicleType(w);}
+// Seal/dog spike prisons: solid + damage ignore the owner and the pet that created them.
+function spikeWallIgnoresCreature(w,obj){
+  if(!w||String(w.kind||"")!=="stoneSpike")return false;
+  if(!obj)return false;
+  const owner=String(w.ownerId||"");
+  const srcPet=String(w.sourcePetId||"");
+  // Pet: own walls from its owner or itself as source
+  if(obj.ownerId!=null&&typeof obj.type==="string"){
+    if(srcPet&&String(obj.id||"")===srcPet)return true;
+    // PetState may not have id on object - caller passes checks separately
+    if(owner&&String(obj.ownerId)===owner)return true;
+  }
+  // Player identified by username+health shape - match owner via session later
+  return false;
+}
 function towerSolidRadius(t){return String(t?.kind||"")==="battlebot"?27:24;}
 function vehicleTravelAllowed(x,y){return worldBiomeAt(x,y)==="ocean"||landDepthToCoastAt(x,y)<=VEHICLE_BEACH_INLAND;}
 function vehiclePlacementAllowed(x,y){return nearOceanShore(x,y,VEHICLE_PLACE_COAST_RANGE)&&vehicleTravelAllowed(x,y);}
@@ -1504,7 +1779,7 @@ export class WorldRoom extends Room {
     this.playerPetStatUpgrades=new Map();
     this.nextEnemyId=1; this.nextWallId=1; this.nextTowerId=1; this.nextProjectileId=1;
     this.resourceRespawns=new Map(); this.harvestCredits=new Map(); this.goldHandCredits=new Map(); this.playerBiomeMaterials=new Map();
-    this.playerAttackCd=new Map(); this.playerShootCd=new Map(); this.playerStoneFruitStacks=new Map(); this.enemyAggro=new Map(); this.animalAggro=new Map();
+    this.playerAttackCd=new Map(); this.playerShootCd=new Map(); this.playerStoneFruitStacks=new Map(); this.enemyAggro=new Map(); this.animalAggro=new Map(); this.testFriendlyIds=new Set();
     // Mirrors offline a.fleeFrom and hostile wild Dog wall ownership without
     // adding server-only targeting objects to the synchronized schema.
     this.animalFleeFrom=new Map(); this.hostileWildWalls=new Map();
@@ -1765,7 +2040,15 @@ export class WorldRoom extends Room {
         else if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(!c||c.opened)continue;const h=chestHit(c);pushCreatureFrom(h.x,h.y,h.r);}
       }
       // Creature-vs-wall collision uses the canonical torso+head copied circles as other solids.
-      for(const[,w]of this.state.walls){
+      for(const[wid,w]of this.state.walls){
+        if(String(w.kind||"")==="stoneSpike"){
+          // Owner's pets pass through their own seal/dog spike prisons.
+          if(obj.ownerId&&String(obj.ownerId)===String(w.ownerId||""))continue;
+          if(w.sourcePetId){
+            const src=this.state.pets.get(String(w.sourcePetId));
+            if(src&&src===obj)continue;
+          }
+        }
         let best=null,bestOverlap=0;
         for(const h of animalPhysicalCircles(obj)){const d=dist(h.x,h.y,w.x,w.y),overlap=h.r+w.r-d;if(overlap>bestOverlap){bestOverlap=overlap;best={h,d,overlap};}}
         if(best&&best.overlap>0){const a=best.d>.1?angTo(w.x,w.y,best.h.x,best.h.y):(Number(obj.angle)||0)+Math.PI;obj.x+=Math.cos(a)*best.overlap;obj.y+=Math.sin(a)*best.overlap;}
@@ -1793,7 +2076,14 @@ export class WorldRoom extends Room {
         }else if(solid.kind==="gold"){const g=this.state.gold.get(solid.id);if(!g||(!g.infinite&&g.goldLeft<=0))continue;const h=goldHit(g),d=dist(obj.x,obj.y,h.x,h.y),min=h.r+PLAYER_R;if(d<min&&d>.01){const a=angTo(h.x,h.y,obj.x,obj.y);obj.x=h.x+Math.cos(a)*min;obj.y=h.y+Math.sin(a)*min;}}
         else if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(!c||c.opened)continue;const h=chestHit(c),d=dist(obj.x,obj.y,h.x,h.y),min=h.r+PLAYER_R*.9;if(d<min&&d>.01){const a=angTo(h.x,h.y,obj.x,obj.y);obj.x=h.x+Math.cos(a)*min;obj.y=h.y+Math.sin(a)*min;}}
       }
-      for(const[,w]of this.state.walls){const d=dist(obj.x,obj.y,w.x,w.y),min=PLAYER_R+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}}
+      for(const[,w]of this.state.walls){
+        if(String(w.kind||"")==="stoneSpike"&&w.ownerId){
+          let isOwner=false;
+          for(const[pid,pl]of this.state.players){if(pl===obj&&String(pid)===String(w.ownerId)){isOwner=true;break;}}
+          if(isOwner)continue;
+        }
+        const d=dist(obj.x,obj.y,w.x,w.y),min=PLAYER_R+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}
+      }
       for(const[,t]of this.state.towers){if(!t||t.hp<=0)continue;const tr=towerSolidRadius(t),d=dist(obj.x,obj.y,t.x,t.y),min=PLAYER_R+tr;if(d<min){const a=d>.01?angTo(t.x,t.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=t.x+Math.cos(a)*min;obj.y=t.y+Math.sin(a)*min;}}
       obj.x=clamp(obj.x,PLAYER_R,WORLD_W-PLAYER_R);obj.y=clamp(obj.y,PLAYER_R,WORLD_H-PLAYER_R);return;
     }
@@ -2265,12 +2555,13 @@ export class WorldRoom extends Room {
       const species=(BIOME_PROFILES[biomeHint]?.species||WILD_SPECIES).filter(type=>WILD_SPECIES.includes(type));
       const type=typeOverride||randomWildSpecies(species);let stage=forced;if(!stage){const roll=Math.random();stage=roll<.46?"baby":roll<.84?"adult":roll<.95?"boss":"superboss";}
       const footprint=animalSpawnFootprint(type,stage);
-      for(let t=0;t<(outerSpec?115:(anchor?110:80));t++){let x,y;if(anchor){const aa=rand(0,TAU),anchorR=animalSpawnFootprint(anchor.type,anchor.stage),minD=Math.max(78,footprint+anchorR+18),maxD=Math.max(minD+28,Math.min(310,minD+170)),dd=rand(minD,maxD);x=anchor.x+Math.cos(aa)*dd;y=anchor.y+Math.sin(aa)*dd;const cp=islandConstrainedPoint(x,y,footprint+45);x=cp.x;y=cp.y;}else if(outerSpec){const pos=randomPointOnOuterIsland(outerSpec,footprint+34);x=pos.x;y=pos.y;}else{const pos=randomPointInBiome(biomeHint,footprint+60);x=pos.x;y=pos.y;}if(outerSpec?!this.canPlaceOuterIsland(outerSpec,x,y,footprint):!this.canPlace(x,y,footprint,0))continue;let crowded=false;for(const[,a]of this.state.animals){if(!a||a.hp<=0)continue;const gap=outerSpec?16:(anchor?8:36);if(dist(x,y,a.x,a.y)<footprint+animalSpawnFootprint(a.type,a.stage)+gap){crowded=true;break;}}if(crowded)continue;const id=this.addAnimal(type,stage,x,y,{biome:biomeHint}),made=this.state.animals.get(id);if(made&&outerSpec)made._outerIslandId=outerSpec.id;return made||null;}return null;
+      for(let t=0;t<(outerSpec?140:(anchor?120:100));t++){let x,y;if(anchor){const aa=rand(0,TAU),anchorR=animalSpawnFootprint(anchor.type,anchor.stage),minD=Math.max(78,footprint+anchorR+18),maxD=Math.max(minD+28,Math.min(310,minD+170)),dd=rand(minD,maxD);x=anchor.x+Math.cos(aa)*dd;y=anchor.y+Math.sin(aa)*dd;const cp=islandConstrainedPoint(x,y,footprint+45);x=cp.x;y=cp.y;}else if(outerSpec){const pos=randomPointOnOuterIsland(outerSpec,footprint+34);x=pos.x;y=pos.y;}else{const pos=randomPointInBiome(biomeHint,footprint+60);x=pos.x;y=pos.y;}if(outerSpec?!this.canPlaceOuterIsland(outerSpec,x,y,footprint):!this.canPlace(x,y,footprint,0))continue;let crowded=false;for(const[,a]of this.state.animals){if(!a||a.hp<=0)continue;const gap=outerSpec?12:(anchor?6:28);if(dist(x,y,a.x,a.y)<footprint+animalSpawnFootprint(a.type,a.stage)+gap){crowded=true;break;}}if(crowded)continue;const id=this.addAnimal(type,stage,x,y,{biome:biomeHint}),made=this.state.animals.get(id);if(made&&outerSpec)made._outerIslandId=outerSpec.id;return made||null;}return null;
     };
-    // Much denser wildlife across the enormous main island.
-    const STARTING_WILD_PER_SPECIES_BY_BIOME={forest:18,rainforest:22,arctic:28,desert:24,mountains:26};
+    // Even wildlife: every species gets the same base count (no Viper bias).
+    // Counts are higher so the world feels full end-to-end.
+    const STARTING_WILD_PER_SPECIES_BY_BIOME={forest:36,rainforest:40,arctic:38,desert:36,mountains:38};
     const STARTING_STAGE_PLAN=["baby","baby","baby","baby","adult","adult","adult","adult","boss","superboss"];
-    const EXTRA_STAGE_PLAN=["baby","adult","baby","adult","baby","adult"];
+    const EXTRA_STAGE_PLAN=["baby","adult","baby","adult","baby","adult","baby","adult"];
     this.populateRainforestHives(true);
 
     // Guarantee one apex Big Momma/Big Daddy for every active wild species.
@@ -2279,22 +2570,25 @@ export class WorldRoom extends Room {
     for(const biome of BIOME_ORDER){
       for(const type of (BIOME_PROFILES[biome]?.species||[])){
         if(this.isWildBeeType(type))continue;
-        const basePerSpecies=type==="fennec"?34:(STARTING_WILD_PER_SPECIES_BY_BIOME[biome]||18),targetPerSpecies=Math.max(STARTING_STAGE_PLAN.length,scaledBiomeSpawnCount(basePerSpecies,biome,STARTING_STAGE_PLAN.length));
+        // Same target for every species in the biome — spawn evenly.
+        const basePerSpecies=STARTING_WILD_PER_SPECIES_BY_BIOME[biome]||36;
+        const targetPerSpecies=Math.max(STARTING_STAGE_PLAN.length,scaledBiomeSpawnCount(basePerSpecies,biome,STARTING_STAGE_PLAN.length));
         let made=0;
-        for(const stage of STARTING_STAGE_PLAN){let spawned=false;for(let attempt=0;attempt<6&&!spawned;attempt++)spawned=!!spawnWild(stage,type,null,biome);if(spawned)made++;}
-        for(let retry=0;made<targetPerSpecies&&retry<targetPerSpecies*8;retry++){const extraIndex=Math.max(0,made-STARTING_STAGE_PLAN.length),stage=EXTRA_STAGE_PLAN[(extraIndex+retry)%EXTRA_STAGE_PLAN.length];if(spawnWild(stage,type,null,biome))made++;}
+        for(const stage of STARTING_STAGE_PLAN){let spawned=false;for(let attempt=0;attempt<10&&!spawned;attempt++)spawned=!!spawnWild(stage,type,null,biome);if(spawned)made++;}
+        for(let retry=0;made<targetPerSpecies&&retry<targetPerSpecies*12;retry++){const extraIndex=Math.max(0,made-STARTING_STAGE_PLAN.length),stage=EXTRA_STAGE_PLAN[(extraIndex+retry)%EXTRA_STAGE_PLAN.length];if(spawnWild(stage,type,null,biome))made++;}
       }
     }
 
-    // The outer islands are no longer empty. Give each island a dense local
-    // population using species that already belong to that island's biome.
-    const OUTER_ISLAND_WILDLIFE_TARGETS={reef_isle:40,sunbar_isle:34,frost_isle:30,westwood_isle:34,southwest_isle:32,southcap_isle:30,northeast_isle:36,northwest_isle:34};
+    // Outer islands: denser, even species mix (equal weights).
+    const OUTER_ISLAND_WILDLIFE_TARGETS={reef_isle:72,sunbar_isle:64,frost_isle:60,westwood_isle:64,southwest_isle:60,southcap_isle:56,northeast_isle:68,northwest_isle:64};
     for(const spec of OUTER_ISLANDS){
       if(spec.id==="galaxaytropic")continue;
       const pool=(BIOME_PROFILES[spec.biome]?.species||WILD_SPECIES).filter(type=>WILD_SPECIES.includes(type)&&!this.isWildBeeType(type));
-      const target=OUTER_ISLAND_WILDLIFE_TARGETS[spec.id]||18;let made=0;
-      for(let attempt=0;attempt<target*10&&made<target;attempt++){
-        const type=randomWildSpecies(pool),roll=Math.random(),stage=roll<.55?"baby":roll<.97?"adult":roll<.995?"boss":"superboss";
+      if(!pool.length)continue;
+      const target=OUTER_ISLAND_WILDLIFE_TARGETS[spec.id]||48;let made=0;
+      // Round-robin species so one type never dominates an island.
+      for(let attempt=0;attempt<target*14&&made<target;attempt++){
+        const type=pool[attempt%pool.length],roll=Math.random(),stage=roll<.50?"baby":roll<.90?"adult":roll<.97?"boss":"superboss";
         if(spawnWild(stage,type,null,spec.biome,spec))made++;
       }
     }
@@ -2343,7 +2637,8 @@ export class WorldRoom extends Room {
   recordAccountAchievement(ownerId,id,context={}){
     const accountId=this.playerAccountIds.get(String(ownerId||"")),c=this.clientById(ownerId);if(!accountId||!c)return;
     Promise.resolve(HOSTL_ACCOUNT_HOOKS.recordAchievement(String(accountId),String(id||""),context)).then(result=>{
-      if(result?.account)c.send("achievementReward",result);
+      // Only notify the client when the achievement was actually newly granted
+      if(result?.granted)c.send("achievementReward",result);
     }).catch(()=>{});
   }
   sendReward(ownerId,reward,source={}){
@@ -2754,7 +3049,7 @@ export class WorldRoom extends Room {
     const ref=attackerRef||{kind:"player",id:attackerId};
     if(ref.kind==="pet"&&ref.id)this.markPetXpContribution("animal",id,ref.id,dmg);
     if(ref.kind==="player"&&attackerId)this.addSkillXp(attackerId,1);
-    a.hp=Math.max(0,a.hp-dmg);if(ref.kind==="player"&&attackerId&&a.hp>0)this.focusOwnerPetsOnTarget(attackerId,"animal",id);if(ref.kind==="pet"){const pet=this.state.pets.get(ref.id),f=petArmorHealFrac(pet);if(pet&&f>0)pet.hp=Math.min(pet.maxHp,pet.hp+dmg*f);}a.flash=.12;a.recentHit=4.2;this.markWildStayAwake(a,6.7);a.sleeping=false;a.enraged=true;a.combat=8;this.broadcastEntityHealth("animal",id,a);
+    a.hp=Math.max(0,a.hp-dmg);if(ref.kind==="player"&&attackerId&&a.hp>0)this.focusOwnerPetsOnTarget(attackerId,"animal",id);if(ref.kind==="pet"){const pet=this.state.pets.get(ref.id),f=petArmorHealFrac(pet);if(pet&&f>0)pet.hp=Math.min(pet.maxHp,pet.hp+dmg*f);}a.flash=.12;a.recentHit=4.2;this.markWildStayAwake(a,6.7);if(a.sleeping)this.tryWakeAnimal(id,a);else a.sleeping=false;a.enraged=true;a.combat=8;this.broadcastEntityHealth("animal",id,a);
     const guardOwner=this.enemyOwnerByPet.get(id);
     if(guardOwner){a.fleeUntil=0;a.tameFailedAggro=true;this.animalFleeFrom.delete(id);this.animalAggro.set(id,ref);}
     else this.setWildReactionToAttacker(id,a,ref);
@@ -3302,7 +3597,7 @@ export class WorldRoom extends Room {
   }
   abilityTargetsAround(ownerId,x,y,range){const out=[];for(const[id,en]of this.state.enemies)if(!en.dead&&dist(x,y,en.x,en.y)<=range+(en.r||16)*.25)out.push({ref:{kind:"enemy",id},obj:en});for(const[id,a]of this.state.animals)if(!a.dead&&a.hp>0&&dist(x,y,a.x,a.y)<=range+(a.r||18)*.25)out.push({ref:{kind:"animal",id},obj:a});for(const[id,pl]of this.state.players)if(id!==ownerId&&!pl.dead&&dist(x,y,pl.x,pl.y)<=range+PLAYER_R*.25)out.push({ref:{kind:"player",id},obj:pl});for(const[id,q]of this.state.pets)if(q.ownerId!==ownerId&&!q.dead&&dist(x,y,q.x,q.y)<=range+(q.r||18)*.25)out.push({ref:{kind:"pet",id},obj:q});return out;}
   launchArcticShardVolley(ownerId,petId,p,target,damage){if(!p||!target)return;const base=angTo(p.x,p.y,target.obj.x,target.obj.y),ps=petProjectileStageSize(p.stage);for(let i=0;i<3;i++){const pid=this.addProjectile({x:p.x+Math.cos(base+i*.12)*(p.r+10),y:p.y+Math.sin(base+i*.12)*(p.r+10),vx:Math.cos(base+i*.04)*560,vy:Math.sin(base+i*.04)*560,life:1.8,r:13*ps,hostile:false,kind:"iceShard",color:"#bfeeff",dmg:damage,ownerId,petBlast:true,knock:0,sourcePetId:petId});const q=this.state.projectiles.get(pid);if(q)q._targetRef={kind:target.ref.kind,id:target.ref.id};}}
-  createSpikePrison(ownerId,sourcePetId,sourceAnimalId,targetRef,targetObj,spikeDmg,stage){if(!targetObj||!targetRef)return;const params=spikePrisonParams(stage,targetObj.r||PLAYER_R),spin=(sourceAnimalId?-1:1)*params.spin;for(let i=0;i<params.count;i++){const aa=i/params.count*TAU,wx=targetObj.x+Math.cos(aa)*params.ring,wy=targetObj.y+Math.sin(aa)*params.ring,wid=this.addWall(wx,wy,params.wallR,params.duration,ownerId||"",{hp:999,kind:"stoneSpike",spiked:true,spikeDmg,sourcePetId:sourcePetId||""});if(sourceAnimalId)this.hostileWildWalls.set(wid,sourceAnimalId);this.orbitSpikeWalls.set(wid,{cx:targetObj.x,cy:targetObj.y,radius:params.ring,angle:aa,speed:spin});}this.broadcast("abilityEvent",{petId:sourcePetId||"",ownerId:ownerId||"",wildAnimalId:sourceAnimalId||"",elem:"Stone",fxType:"earthRingBurst",x:targetObj.x,y:targetObj.y,targetX:targetObj.x,targetY:targetObj.y,r:targetObj.r||PLAYER_R,stage,range:params.ring+params.wallR,life:.9});}
+  createSpikePrison(ownerId,sourcePetId,sourceAnimalId,targetRef,targetObj,spikeDmg,stage){if(!targetObj||!targetRef)return;const params=spikePrisonParams(stage,targetObj.r||PLAYER_R),spin=(sourceAnimalId?-1:1)*params.spin,stageKey=uploadedAnimalStageKey(stage),dmgMul={baby:0.85,adult:1,boss:1.25,superboss:1.55,bigmomma:1.95}[stageKey]||1,scaledDmg=Math.max(1,Number(spikeDmg)||10)*dmgMul;for(let i=0;i<params.count;i++){const aa=i/params.count*TAU,wx=targetObj.x+Math.cos(aa)*params.ring,wy=targetObj.y+Math.sin(aa)*params.ring,wid=this.addWall(wx,wy,params.wallR,params.duration,ownerId||"",{hp:999,kind:"stoneSpike",spiked:true,spikeDmg:scaledDmg,sourcePetId:sourcePetId||""});if(sourceAnimalId)this.hostileWildWalls.set(wid,sourceAnimalId);this.orbitSpikeWalls.set(wid,{cx:targetObj.x,cy:targetObj.y,radius:params.ring,angle:aa,speed:spin});}this.broadcast("abilityEvent",{petId:sourcePetId||"",ownerId:ownerId||"",wildAnimalId:sourceAnimalId||"",elem:"Stone",fxType:"earthRingBurst",x:targetObj.x,y:targetObj.y,targetX:targetObj.x,targetY:targetObj.y,r:targetObj.r||PLAYER_R,stage,range:params.ring+params.wallR,life:.9});}
   petAbilityTargetsAll(ownerId,p,x,y,range){const refs=[];for(const[id,en]of this.state.enemies)if(!en.dead&&dist(x,y,en.x,en.y)<=range+(en.r||16)*.25)refs.push({ref:{kind:"enemy",id},obj:en});for(const[id,a]of this.state.animals)if(!a.dead&&a.hp>0&&dist(x,y,a.x,a.y)<=range+(a.r||18)*.25)refs.push({ref:{kind:"animal",id},obj:a});for(const[id,pl]of this.state.players)if(id!==ownerId&&!pl.dead&&dist(x,y,pl.x,pl.y)<=range+PLAYER_R*.25)refs.push({ref:{kind:"player",id},obj:pl});for(const[id,q]of this.state.pets)if(q.ownerId!==ownerId&&!q.dead&&dist(x,y,q.x,q.y)<=range+(q.r||18)*.25)refs.push({ref:{kind:"pet",id},obj:q});return refs;}
   updateActivePetAbilities(dt){
     const now=this.state.worldTime,next=[];
@@ -3444,13 +3739,88 @@ export class WorldRoom extends Room {
 
   snakeFluteCalmActive(a){if(!a||a.type!=="snake")return false;const tier=clamp(Math.floor(Number(a._fluteTier)||0),0,3),variant=String(a._fluteVariant||""),minSafeHp=tier>=3&&variant==="diamond"?.008:[.25,.10,.03,.018][tier];if(a.hp>0&&a.hp/Math.max(1,a.maxHp)<=minSafeHp){a._fluteCalmUntil=0;return false;}return(Number(a._fluteCalmUntil)||0)>this.state.worldTime;}
   markWildStayAwake(a,seconds=6){if(a)a._stayAwakeUntil=Math.max(Number(a._stayAwakeUntil)||0,this.state.worldTime+Math.max(0,Number(seconds)||0));}
-  wildCanSleepNow(id,a){if(!a||a.hp<=0)return false;if(this.animalAggro.has(id))return false;if((Number(a.recentHit)||0)>0||a.enraged||a.tameFailedAggro||a.desperateAggro||(Number(a.combat)||0)>0)return false;if(a.fleeUntil&&this.state.worldTime<a.fleeUntil)return false;if((Number(a._stayAwakeUntil)||0)>this.state.worldTime)return false;return true;}
+  // Wake shockwave: BIG blast. Hits players + nearby animals/pets, NEVER the animal that woke.
+  bossWakeShockwave(a, sourceId=""){
+    if(!a||a.hp<=0)return;
+    if((Number(a._wakeWaveAt)||0)>this.state.worldTime-0.35)return;
+    a._wakeWaveAt=this.state.worldTime;
+    const stage=String(a.stage||"adult");
+    const large=stage==="boss"||stage==="superboss"||stage==="bigmomma";
+    const ax=Number(a.x)||0, ay=Number(a.y)||0;
+    const ar=Math.max(18,Number(a.r)||18);
+    const bodySpan=Math.max(ar*4.5, (animalSpawnFootprint(a.type,a.stage)||ar)*2.2);
+    // Massive wake blast — clears a huge area around the animal.
+    const radius=large?Math.max(520, bodySpan*2.1+ar*5.5):Math.max(280, ar*8.5);
+    const force=large?Math.max(160, ar*3.8):Math.max(90, ar*2.6);
+    const slideSpeed=large?Math.max(680, ar*24):Math.max(420, ar*16);
+    const sourceKey=String(sourceId||a.__wakeSourceId||"");
+
+    // Players
+    for(const[pid,p]of this.state.players){
+      if(!p||p.dead)continue;
+      const d=dist(ax,ay,p.x,p.y);
+      if(d>=radius||d<0.05)continue;
+      const ang=angTo(ax,ay,p.x,p.y);
+      const falloff=0.50+0.50*(1-d/radius);
+      p.x=clamp(p.x+Math.cos(ang)*force*falloff, 16, WORLD_W-16);
+      p.y=clamp(p.y+Math.sin(ang)*force*falloff, 16, WORLD_H-16);
+      this.resolveStatic?.(p, PLAYER_R||14);
+      const c=this.clientById(pid);
+      if(c){
+        c.send("wakeShockwave",{x:ax,y:ay,r:radius,stage,life:1.0});
+        c.send("wakeSlide",{x:ax,y:ay,vx:Math.cos(ang)*slideSpeed*falloff,vy:Math.sin(ang)*slideSpeed*falloff,life:0.85});
+      }
+    }
+    // Nearby wild animals — skip the one that caused the wave
+    for(const[oid,other]of this.state.animals){
+      if(!other||other.hp<=0||other.dead)continue;
+      if(other===a||String(oid)===sourceKey)continue;
+      const d=dist(ax,ay,other.x,other.y);
+      if(d>=radius||d<0.05)continue;
+      const ang=angTo(ax,ay,other.x,other.y);
+      const falloff=0.50+0.50*(1-d/radius);
+      other.x=clamp(other.x+Math.cos(ang)*force*falloff*0.85, 16, WORLD_W-16);
+      other.y=clamp(other.y+Math.sin(ang)*force*falloff*0.85, 16, WORLD_H-16);
+      this.resolveStatic?.(other, Math.max(8,(other.r||18)*.68));
+    }
+    // Pets
+    for(const[,pet]of this.state.pets){
+      if(!pet||pet.dead)continue;
+      const d=dist(ax,ay,pet.x,pet.y);
+      if(d>=radius||d<0.05)continue;
+      const ang=angTo(ax,ay,pet.x,pet.y);
+      const falloff=0.50+0.50*(1-d/radius);
+      pet.x=clamp(pet.x+Math.cos(ang)*force*falloff, 16, WORLD_W-16);
+      pet.y=clamp(pet.y+Math.sin(ang)*force*falloff, 16, WORLD_H-16);
+      pet._wakeSlideVx=(pet._wakeSlideVx||0)+Math.cos(ang)*slideSpeed*falloff;
+      pet._wakeSlideVy=(pet._wakeSlideVy||0)+Math.sin(ang)*slideSpeed*falloff;
+      pet._wakeSlideUntil=this.state.worldTime+0.85;
+      this.resolveStatic?.(pet, Math.max(8,(pet.r||16)*.6));
+    }
+    this.broadcast("wakeShockwave",{x:ax,y:ay,r:radius,stage,life:1.0});
+    this.broadcast("abilityEvent",{fxType:"wakeShockwave",x:ax,y:ay,r:radius,life:1.0,stage});
+    this.broadcastFx({kind:"hit",x:ax,y:ay-ar*.3,text:"WAKE",color:"#e8fff8"});
+  }
+  isTestFriendly(id,a){
+    if(a&&a._testFriendly)return true;
+    return !!(this.testFriendlyIds&&this.testFriendlyIds.has(id));
+  }
+  tryWakeAnimal(id,a){
+    if(!a)return false;
+    const wasSleeping=!!a.sleeping;
+    a.sleeping=false;
+    // Hit-to-wake path always triggers the shockwave.
+    if(wasSleeping)this.bossWakeShockwave(a, id);
+    return wasSleeping;
+  }
+    wildCanSleepNow(id,a){if(!a||a.hp<=0)return false;if(this.animalAggro.has(id))return false;if((Number(a.recentHit)||0)>0||a.enraged||a.tameFailedAggro||a.desperateAggro||(Number(a.combat)||0)>0)return false;if(a.fleeUntil&&this.state.worldTime<a.fleeUntil)return false;if((Number(a._stayAwakeUntil)||0)>this.state.worldTime)return false;return true;}
   setWildReactionToAttacker(id,a,ref){
     if(!a||!ref)return;
     if(a.type==="clouded"&&ref.kind==="pet"){const attackingPet=this.state.pets.get(ref.id);if(attackingPet?.ownerId&&this.state.players.has(attackingPet.ownerId))ref={kind:"player",id:attackingPet.ownerId};}
     const target=this.targetObject(ref);
     const info=PET_TYPES[a.type]||{};this.markWildStayAwake(a,6.5);
-    a.sleeping=false;
+    if(a.sleeping)this.tryWakeAnimal(id,a);
+    else a.sleeping=false;
     if(this.snakeFluteCalmActive(a)){a.enraged=false;a.desperateAggro=false;a.tameFailedAggro=false;a.combat=0;a.fleeUntil=0;this.animalFleeFrom.delete(id);this.animalAggro.delete(id);return;}
     if(this.isNeutralBeeType(a.type)||(a.type==="dronebee"&&!this.droneBeeShouldFlee(a))){a.sleeping=false;a.enraged=true;a.desperateAggro=false;a.combat=Math.max(a.combat||0,8);a.fleeUntil=0;this.animalFleeFrom.delete(id);this.animalAggro.set(id,ref);return;}
     if(this.droneBeeShouldFlee(a)){a.sleeping=false;a.enraged=false;a.desperateAggro=false;a.combat=Math.max(a.combat||0,4);this.animalAggro.delete(id);this.animalFleeFrom.set(id,ref);a.fleeUntil=this.state.worldTime+5.5;this.markWildStayAwake(a,8);if(target)a.wanderA=angTo(target.x,target.y,a.x,a.y);return;}
@@ -3493,10 +3863,10 @@ export class WorldRoom extends Room {
     const d=dist(a.x,a.y,target.x,target.y);
     // New biome wildlife keeps the same species-specific move it uses after taming.
     if(a.type==="clouded"){
-      const dmg=petAbilityStats(a).damage||10,ang=angTo(a.x,a.y,target.x,target.y);a.angle=ang;const pid=this.addProjectile({x:a.x+Math.cos(ang)*(a.r+12),y:a.y+Math.sin(ang)*(a.r+12),vx:Math.cos(ang)*330,vy:Math.sin(ang)*330,life:2.8,r:Math.max(16,18*petProjectileStageSize(a.stage)),hostile:true,kind:"tornado",color:"#d9f6ff",dmg,ownerId:id,petBlast:false,knock:0,sourcePetId:""});const q=this.state.projectiles.get(pid);if(q){q._targetRef={kind:ref.kind,id:ref.id};q._sourceAnimalId=id;q._wander=ang;q._wanderSeed=Math.random()*TAU;}this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"TORNADO TRAP",color:"#d9f6ff"});
+      const dmg=petAbilityStats(a).damage||10,ang=angTo(a.x,a.y,target.x,target.y);a.angle=ang;const torR=wildAbilityProjectileRadius(a,22);const pid=this.addProjectile({x:a.x+Math.cos(ang)*(a.r+12),y:a.y+Math.sin(ang)*(a.r+12),vx:Math.cos(ang)*330,vy:Math.sin(ang)*330,life:2.8+petAbilityStageSize(a.stage)*.4,r:torR,hostile:true,kind:"tornado",color:"#d9f6ff",dmg,ownerId:id,petBlast:false,knock:0,sourcePetId:""});const q=this.state.projectiles.get(pid);if(q){q._targetRef={kind:ref.kind,id:ref.id};q._sourceAnimalId=id;q._wander=ang;q._wanderSeed=Math.random()*TAU;}this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"TORNADO TRAP",color:"#d9f6ff"});
     }
     else if(a.type==="fennec"){
-      const dmg=petAbilityStats(a).damage||15,orbitR=Math.max((a.r||18)+24,48);this.activeWildAbilities.push({type:"fennecOrbit",animalId:id,time:4,damage:dmg,orbitR,phase:0,hits:new Map()});this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Fire",fxType:"fennecOrbit",x:a.x,y:a.y,r:a.r,stage:a.stage,range:orbitR,life:4});this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"FIRE ORBIT",color:"#ff8b36"});
+      const dmg=petAbilityStats(a).damage||15,orbitR=Math.max((a.r||18)+24,48)*petAbilityStageSize(a.stage)*Math.max(1,petAbilityBodyScale(a)*.6);this.activeWildAbilities.push({type:"fennecOrbit",animalId:id,time:4,damage:dmg,orbitR,phase:0,hits:new Map()});this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Fire",fxType:"fennecOrbit",x:a.x,y:a.y,r:a.r,stage:a.stage,range:orbitR,life:4});this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"FIRE ORBIT",color:"#ff8b36"});
     }
     else if(a.type==="camel"){
       const dmg=petAbilityStats(a).damage||30,ang=Number.isFinite(a.angle)?a.angle:angTo(a.x,a.y,target.x,target.y);this.addProjectile({x:a.x+Math.cos(ang)*(a.r+10),y:a.y+Math.sin(ang)*(a.r+10),vx:Math.cos(ang)*620,vy:Math.sin(ang)*620,life:1.35,r:11*petProjectileStageSize(a.stage),hostile:true,kind:"spit",color:"#b9d76a",dmg,ownerId:id,petBlast:false,knock:0,sourcePetId:""});this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"SPIT",color:"#b9d76a"});
@@ -3505,7 +3875,7 @@ export class WorldRoom extends Room {
       const st=petAbilityStats(a);if(d<145){this.applyAbilityStun(ref,1.25);this.damageTarget(ref,st.grab||10,"animal",id);this.damageTarget(ref,st.sting||20,"animal",id);this.applyAbilityFixedDot(ref,st.dot||15,5,"","",id);this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Poison",fxType:"scorpionGrab",x:a.x,y:a.y,targetX:target.x,targetY:target.y,r:a.r,stage:a.stage,life:.7});}this.broadcastFx({kind:"ability",x:target.x,y:target.y,text:"CLAW + STING",color:"#78d66a"});
     }
     else if(a.type==="hyena"){
-      const dmg=petAbilityStats(a).damage||10,range=Math.max(125,(a.r||18)*2.2);this.activeWildAbilities.push({type:"hyenaFireField",animalId:id,time:5,damage:dmg,range,hit:new Set()});this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Fire",fxType:"hyenaFireField",x:a.x,y:a.y,r:a.r,stage:a.stage,range,life:5});this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"FIRE CIRCLE",color:"#ff6b35"});
+      const dmg=petAbilityStats(a).damage||10,range=Math.max(125,(a.r||18)*2.2)*petAbilityStageSize(a.stage)*Math.max(1,petAbilityBodyScale(a)*.5);this.activeWildAbilities.push({type:"hyenaFireField",animalId:id,time:5,damage:dmg,range,hit:new Set()});this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Fire",fxType:"hyenaFireField",x:a.x,y:a.y,r:a.r,stage:a.stage,range,life:5});this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"FIRE CIRCLE",color:"#ff6b35"});
     }
     else if(a.type==="caracal"){
       const pct=petAbilityStats(a).pct||.25;if(d<155){this.damagePercentRef(ref,pct,"animal",id);this.applyAbilityStun(ref,1.8);this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Lightning",fxType:"lightningStrike",x:a.x,y:a.y,fromX:a.x,fromY:a.y,targetX:target.x,targetY:target.y,r:a.r,stage:a.stage,life:.75});}this.broadcastFx({kind:"ability",x:target.x,y:target.y,text:"LIGHTNING BITE",color:"#ffe14f"});
@@ -3661,6 +4031,14 @@ export class WorldRoom extends Room {
     if(victim.ref.kind==="player"){
       this.animalAggro.set(id,{kind:"player",id:victim.ref.id});
     }
+    // Carnivore / omnivore meal credit when a wild prey animal is finished.
+    if(victim.ref.kind==="animal"){
+      const prey=this.state.animals.get(victim.ref.id);
+      if(!prey||prey.hp<=0){
+        this.creditWildMeal(id,a,prey||victim.obj);
+        this.animalAggro.delete(id);
+      }
+    }
 
     this.broadcastFx({
       kind:"hit",
@@ -3674,6 +4052,14 @@ export class WorldRoom extends Room {
 
   hasNearbyPlayerOrPet(x,y,range=1600){
     const r2=range*range;
+    const anchors=this._proxAnchors;
+    if(anchors&&anchors.length){
+      for(let i=0;i<anchors.length;i+=2){
+        const dx=anchors[i]-x,dy=anchors[i+1]-y;
+        if(dx*dx+dy*dy<=r2)return true;
+      }
+      return false;
+    }
     for(const [,p] of this.state.players){if(p&&!p.dead){const dx=p.x-x,dy=p.y-y;if(dx*dx+dy*dy<=r2)return true;}}
     for(const [,p] of this.state.pets){if(p&&!p.dead){const dx=p.x-x,dy=p.y-y;if(dx*dx+dy*dy<=r2)return true;}}
     return false;
@@ -3724,27 +4110,48 @@ export class WorldRoom extends Room {
   wildBreedingBabyCount(a,b){const lvl=Math.max(1,Number(a?.level)||1,Number(b?.level)||1),order=["baby","adult","boss","superboss","bigmomma"],stageBonus=Math.max(order.indexOf(a?.stage),order.indexOf(b?.stage));return clamp(1+Math.floor((lvl-1)/2)+(stageBonus>=3?1:0),1,3);}
 
   startWildMorningBreeding(){
+    // Every morning: many adult pairs (same species, opposite gender) seek each
+    // other, meet, and pop out a baby. Not just one pair — a bunch at once.
     const day=this.state.dayCount;
-    const eligible=[];
+    const byType=new Map();
     for(const[id,a]of this.state.animals){
-      if(!a||a.hp<=0||a.stage==="baby"||this.enemyOwnerByPet.has(id)||a.enraged||a.tameFailedAggro||a.desperateAggro)continue;
+      if(!a||a.hp<=0||a.stage==="baby"||this.enemyOwnerByPet.has(id))continue;
+      if(a.enraged||a.tameFailedAggro||a.desperateAggro||(a.combat||0)>0)continue;
+      if(this.isWildBeeType?.(a.type))continue; // bees use hive brood rules
       if((this.wildLastBreedDay.get(id)||-1)===day)continue;
-      eligible.push({id,a});
+      if(a.gender!=="Male"&&a.gender!=="Female")continue;
+      if(!byType.has(a.type))byType.set(a.type,[]);
+      byType.get(a.type).push({id,a});
     }
-    for(let i=eligible.length-1;i>0;i--){const j=randi(0,i),t=eligible[i];eligible[i]=eligible[j];eligible[j]=t;}
     const used=new Set();let pairs=0;
-    for(const rec of eligible){
-      if(pairs>=12||used.has(rec.id)||Math.random()>.46)continue;
-      let mate=null,bestD=900;
-      for(const other of eligible){
-        if(other.id===rec.id||used.has(other.id)||other.a.type!==rec.a.type||other.a.gender===rec.a.gender)continue;
-        const d=dist(rec.a.x,rec.a.y,other.a.x,other.a.y);if(d<bestD){bestD=d;mate=other;}
+    // Cap high so a full world can breed in waves every morning.
+    const maxPairs=80;
+    for(const[type,list]of byType){
+      if(pairs>=maxPairs)break;
+      // Shuffle species pool.
+      for(let i=list.length-1;i>0;i--){const j=randi(0,i),t=list[i];list[i]=list[j];list[j]=t;}
+      const males=list.filter(r=>r.a.gender==="Male"&&!used.has(r.id));
+      const females=list.filter(r=>r.a.gender==="Female"&&!used.has(r.id));
+      // Greedy nearest pairing within a wide morning meetup range.
+      for(const m of males){
+        if(pairs>=maxPairs||used.has(m.id))continue;
+        let mate=null,bestD=2200;
+        for(const f of females){
+          if(used.has(f.id))continue;
+          const d=dist(m.a.x,m.a.y,f.a.x,f.a.y);
+          if(d<bestD){bestD=d;mate=f;}
+        }
+        if(!mate)continue;
+        this.wildMateTargets.set(m.id,mate.id);
+        this.wildMateTargets.set(mate.id,m.id);
+        m.a.sleeping=false;mate.a.sleeping=false;
+        m.a.enraged=false;mate.a.enraged=false;
+        m.a.combat=0;mate.a.combat=0;
+        this.animalAggro.delete(m.id);this.animalAggro.delete(mate.id);
+        used.add(m.id);used.add(mate.id);pairs++;
       }
-      if(!mate)continue;
-      this.wildMateTargets.set(rec.id,mate.id);this.wildMateTargets.set(mate.id,rec.id);
-      rec.a.sleeping=false;mate.a.sleeping=false;used.add(rec.id);used.add(mate.id);pairs++;
     }
-  }
+      }
 
   clearWildMate(id){
     const mateId=this.wildMateTargets.get(id);this.wildMateTargets.delete(id);
@@ -3757,8 +4164,8 @@ export class WorldRoom extends Room {
     const mateId=this.wildMateTargets.get(id);if(!mateId)return false;
     const phase=TIME_PHASES[this.state.dayPhase],mate=this.state.animals.get(mateId);
     if(!phase||phase.name!=="Morning"||!mate||mate.hp<=0||mate.type!==a.type||mate.gender===a.gender){this.clearWildMate(id);return false;}
-    a.sleeping=false;const face=angTo(a.x,a.y,mate.x,mate.y);smoothTurn(a,face,dt,4.0);
-    this.moveCreatureSwept(a,(a.speed||60)*.78,dt);
+    a.sleeping=false;const face=angTo(a.x,a.y,mate.x,mate.y);smoothTurn(a,face,dt,6.5);
+    this.moveCreatureSwept(a,(a.speed||60)*1.05,dt);
     const touchD=Math.max(14,(a.r||18)*.42+(mate.r||18)*.42);
     if(dist(a.x,a.y,mate.x,mate.y)<=touchD){
       const female=a.gender==="Female"?a:(mate.gender==="Female"?mate:null),male=a.gender==="Male"?a:(mate.gender==="Male"?mate:null);
@@ -3779,12 +4186,420 @@ export class WorldRoom extends Room {
     return true;
   }
 
+
+  // ========== WILDLIFE ECOSYSTEM ==========
+  ensureWildHunger(a){
+    if(!a)return;
+    if(!Number.isFinite(Number(a._mealsEaten)))a._mealsEaten=0;
+    if(!Number.isFinite(Number(a._digestUntil)))a._digestUntil=0;
+    if(!Number.isFinite(Number(a._forageT)))a._forageT=0;
+  }
+  creditWildMeal(predatorId,predator,prey){
+    if(!predator||predator.hp<=0)return;
+    const diet=wildDietKind(predator.type);
+    if(diet!=="carnivore"&&diet!=="omnivore")return;
+    this.ensureWildHunger(predator);
+    predator._mealsEaten=(Number(predator._mealsEaten)||0)+1;
+    const need=wildMealsNeeded(predator);
+    if(predator._mealsEaten>=need){
+      // Full — sleep 30s to digest.
+      predator._mealsEaten=0;
+      predator._digestUntil=this.state.worldTime+30;
+      predator.sleeping=true;
+      predator.enraged=false;
+      predator.combat=0;
+      this.animalAggro.delete(predatorId);
+      this.animalFleeFrom.delete(predatorId);
+      this.broadcastFx({kind:"hit",x:predator.x,y:predator.y-(predator.r||18),text:"zzz",color:"#a0e0ff"});
+    }
+  }
+  nearestWildPrey(id,a,maxRange=420){
+    let best=null,bestD=maxRange;
+    for(const[oid,o]of this.state.animals){
+      if(!o||oid===id||o.dead||o.hp<=0||this.enemyOwnerByPet.has(oid))continue;
+      if(!wildCanPreyOn(a.type,o.type))continue;
+      const d=dist(a.x,a.y,o.x,o.y);
+      if(d<bestD){bestD=d;best={id:oid,obj:o,d};}
+    }
+    return best;
+  }
+  nearestCarnivoreThreat(id,a,maxRange=260){
+    let best=null,bestD=maxRange;
+    for(const[oid,o]of this.state.animals){
+      if(!o||oid===id||o.dead||o.hp<=0)continue;
+      if(wildDietKind(o.type)!=="carnivore")continue;
+      if(!wildCanPreyOn(o.type,a.type)&&!WILD_CARNIVORES.has(o.type))continue;
+      const d=dist(a.x,a.y,o.x,o.y);
+      if(d<bestD){bestD=d;best={id:oid,obj:o,d};}
+    }
+    // Also flee aggressive pets/players only when already scared - handled elsewhere.
+    return best;
+  }
+  nearestEdiblePlant(a,maxRange=380){
+    const biome=biomeBaseId(a.biome||worldBiomeAt(a.x,a.y));
+    let best=null,bestD=maxRange;
+    for(const[rid,r]of this.state.resources){
+      if(!r||!r.alive)continue;
+      const info=BIOME_RESOURCE_INFO[r.type];
+      const isBush=r.type==="bush";
+      const isSoft=info&&info.category==="soft"&&r.type!=="rainforestHive";
+      const isBerry=isSoft||isBush;
+      if(!isBerry)continue;
+      // Prefer same-biome plants.
+      if(info&&info.biome&&info.biome!==biome&&!isBush)continue;
+      const d=dist(a.x,a.y,r.x,r.y);
+      if(d<bestD){bestD=d;best={id:rid,obj:r,d};}
+    }
+    return best;
+  }
+  shakePlantResource(rid,r){
+    if(!r)return;
+    // Visual only — does not break the bush/plant.
+    r._shakeUntil=this.state.worldTime+0.35;
+    r._shakePhase=(Number(r._shakePhase)||0)+1;
+    this.broadcastFx({kind:"hit",x:r.x,y:r.y-(r.canopyR||12)*.3,text:"chomp",color:"#8dcf68"});
+  }
+  assignWildHerd(id,a){
+    if(!WILD_HERD_SPECIES.has(a.type))return;
+    if(a._herdId)return;
+    // Join nearby same-species herd or start one (target 5–10).
+    let joinId="",joinCount=0;
+    for(const[oid,o]of this.state.animals){
+      if(!o||oid===id||o.type!==a.type||!o._herdId||o.hp<=0)continue;
+      if(dist(a.x,a.y,o.x,o.y)>320)continue;
+      let c=0;for(const[,p]of this.state.animals)if(p&&p._herdId===o._herdId&&p.hp>0)c++;
+      if(c>=5&&c<10&&c>joinCount){joinId=o._herdId;joinCount=c;}
+    }
+    if(joinId){a._herdId=joinId;return;}
+    a._herdId=`h${id}`;
+  }
+  herdLeaderPos(a){
+    if(!a._herdId)return null;
+    let best=null,bestR=-1;
+    for(const[,o]of this.state.animals){
+      if(!o||o._herdId!==a._herdId||o.hp<=0)continue;
+      const score=(Number(o.r)||18)+(o.stage==="bigmomma"?40:o.stage==="superboss"?28:o.stage==="boss"?16:0);
+      if(score>bestR){bestR=score;best=o;}
+    }
+    return best;
+  }
+  // Returns true if ecosystem fully handled this animal this tick (no further AI).
+
+  // Smart flee: run away naturally (not in circles), zigzag to shake chasers,
+  // and prefer gaps the prey can fit through but a larger predator cannot.
+  sampleFleeClearance(x,y,radius,excludeId=""){
+    // How clear is a point for a body of given radius? Lower = more blocked.
+    let block=0;
+    for(const s of this.nearbySolids(x,y,radius+90)){
+      if(s.kind==="resource"){
+        const r=this.state.resources.get(s.id);if(!r||!r.alive)continue;
+        const sr=Math.max(8,Number(r.solidR)||12);
+        const d=dist(x,y,r.x,r.y);
+        if(d<radius+sr)block+= (radius+sr-d);
+      }else if(s.kind==="wall"){
+        const ww=this.state.walls.get(s.id);if(!ww)continue;
+        const d=dist(x,y,ww.x,ww.y),sr=Number(ww.r)||18;
+        if(d<radius+sr)block+=(radius+sr-d);
+      }
+    }
+    return block;
+  }
+  findFleeSqueezeGap(a,threat,searchR=220){
+    // Look for a passage between two solids that fits prey but not the predator.
+    if(!a||!threat)return null;
+    const myR=Math.max(6,(Number(a.r)||18)*.72);
+    const threatR=Math.max(myR+4,(Number(threat.r)||28)*.85);
+    const solids=[];
+    for(const s of this.nearbySolids(a.x,a.y,searchR)){
+      if(s.kind==="resource"){
+        const r=this.state.resources.get(s.id);if(!r||!r.alive)continue;
+        solids.push({x:r.x,y:r.y,r:Math.max(8,Number(r.solidR)||12)});
+      }else if(s.kind==="wall"){
+        const ww=this.state.walls.get(s.id);if(!ww)continue;
+        solids.push({x:ww.x,y:ww.y,r:Math.max(10,Number(ww.r)||18)});
+      }
+    }
+    if(solids.length<2)return null;
+    let best=null,bestScore=-Infinity;
+    const awayA=angTo(threat.x,threat.y,a.x,a.y);
+    const n=Math.min(solids.length,14);
+    for(let i=0;i<n;i++){
+      for(let j=i+1;j<n;j++){
+        const A=solids[i],B=solids[j];
+        const gap=dist(A.x,A.y,B.x,B.y)-(A.r+B.r);
+        if(gap<myR*1.6||gap>threatR*2.4)continue; // must fit me, tight for them
+        if(gap>=threatR*1.85)continue; // too open for predator — less useful
+        const mx=(A.x+B.x)*.5, my=(A.y+B.y)*.5;
+        // Prefer gaps farther from the threat than we are now
+        const dMe=dist(a.x,a.y,mx,my);
+        if(dMe<18||dMe>searchR)continue;
+        const dThreatNow=dist(a.x,a.y,threat.x,threat.y);
+        const dThreatGap=dist(mx,my,threat.x,threat.y);
+        if(dThreatGap+8<dThreatNow)continue; // don't run toward predator
+        const dir=angTo(a.x,a.y,mx,my);
+        const align=Math.cos(angleDiff(awayA,dir)); // prefer generally-away gaps
+        if(align<-0.15)continue;
+        const score=gap*0.15 + dThreatGap*0.55 + align*40 - dMe*0.08;
+        if(score>bestScore){bestScore=score;best={x:mx,y:my,gap,dir};}
+      }
+    }
+    return best;
+  }
+  steerSmartFlee(id,a,threat,dt){
+    // Natural flee: commit to a mostly-straight escape line, add light zigzags,
+    // never orbit the predator (spirals come from always steering pure "away").
+    if(!a||!threat)return false;
+    a.sleeping=false;
+    const away=angTo(threat.x,threat.y,a.x,a.y);
+    const dThreat=dist(a.x,a.y,threat.x,threat.y);
+    const myR=Math.max(6,Number(a.r)||18);
+    const threatR=Math.max(12,Number(threat.r)||28);
+
+    // Track distance gain; if we aren't opening space, refresh the escape line hard.
+    a._fleeLastDist=Number.isFinite(a._fleeLastDist)?a._fleeLastDist:dThreat;
+    const gained=dThreat-a._fleeLastDist;
+    a._fleeLastDist=dThreat;
+    a._fleeSpinT=Number(a._fleeSpinT)||0;
+    if(gained<2.0)a._fleeSpinT+=dt; else a._fleeSpinT=Math.max(0,a._fleeSpinT-dt*2.2);
+    const stuckOrbit=a._fleeSpinT>0.55;
+
+    // Commit to an escape heading for a stretch so the path is a line / mild S, not a circle.
+    a._fleeCommitT=(Number(a._fleeCommitT)||0)-dt;
+    if(a._fleeCommitT<=0||!Number.isFinite(a._fleeCommitA)||stuckOrbit){
+      // Pick a forward escape: pure away, or away ± small offset if blocked ahead.
+      let pick=away;
+      const probes=[0,0.35,-0.35,0.7,-0.7];
+      let best=-Infinity;
+      for(const off of probes){
+        const cand=away+off;
+        const nx=a.x+Math.cos(cand)*(55+myR), ny=a.y+Math.sin(cand)*(55+myR);
+        const clear=this.sampleFleeClearance(nx,ny,myR*.72);
+        const dAfter=dist(nx,ny,threat.x,threat.y);
+        const score=(dAfter-dThreat)*4 - clear*1.6 - Math.abs(off)*6;
+        if(score>best){best=score;pick=cand;}
+      }
+      a._fleeCommitA=pick;
+      a._fleeCommitT=stuckOrbit?rand(0.9,1.5):rand(0.55,1.15);
+      a._fleeSpinT=0;
+    }else{
+      // Soft bias commit back toward current away (so we don't run into the hunter later).
+      const drift=angleDiff(a._fleeCommitA,away);
+      // Only correct if the commit is more than ~50° off from away.
+      if(Math.abs(drift)>0.9)a._fleeCommitA+=Math.sign(drift)*Math.min(Math.abs(drift),2.2)*dt;
+    }
+
+    // Light zigzag ON TOP of the committed line (not a new circle each frame).
+    a._fleeZigT=(Number(a._fleeZigT)||0)-dt;
+    if(a._fleeZigT<=0){
+      a._fleeZigSide=((Number(a._fleeZigSide)||1)>0?-1:1);
+      a._fleeZigT=rand(0.35,0.9);
+      a._fleeZigAmp=rand(0.18,0.42); // small — big zigzags look like orbits
+    }
+    const zig=(Number(a._fleeZigSide)||1)*(Number(a._fleeZigAmp)||0.25)*(dThreat<160?1.0:0.55);
+
+    // Optional squeeze gap, but only if it still mostly points away.
+    a._fleeGapT=(Number(a._fleeGapT)||0)-dt;
+    if(a._fleeGapT<=0){
+      a._fleeGapT=rand(0.5,1.0);
+      const gap=this.findFleeSqueezeGap(a,threat,220);
+      if(gap&&Math.abs(angleDiff(away,gap.dir))<1.1){
+        a._fleeGapX=gap.x;a._fleeGapY=gap.y;a._fleeGapUntil=this.state.worldTime+1.2;
+      }else{a._fleeGapX=0;a._fleeGapY=0;a._fleeGapUntil=0;}
+    }
+
+    let desired=(Number(a._fleeCommitA)||away)+zig;
+    if((Number(a._fleeGapUntil)||0)>this.state.worldTime&&a._fleeGapX){
+      const toGap=angTo(a.x,a.y,a._fleeGapX,a._fleeGapY);
+      if(Math.abs(angleDiff(away,toGap))<1.15){
+        desired=toGap*0.55+desired*0.45;
+      }
+    }
+
+    // Snap turn hard toward the escape line — slow turns cause spiral orbits.
+    const turnRate=stuckOrbit?12:9.5;
+    smoothTurn(a,desired,dt,turnRate);
+    // If still misaligned badly, hard-set angle so we break the spiral this frame.
+    if(Math.abs(angleDiff(a.angle,desired))>1.2)a.angle=desired;
+
+    const spd=(Number(a.speed)||60)*(dThreat<90?1.55:dThreat<180?1.38:1.25);
+    const beforeX=a.x,beforeY=a.y;
+    this.moveCreatureSwept(a,spd,dt);
+    // If a wall stopped us, immediately pick a new commit on the free side.
+    if(dist(beforeX,beforeY,a.x,a.y)<spd*dt*0.25){
+      a._fleeCommitA=away+((Number(a._fleeZigSide)||1)*0.85);
+      a._fleeCommitT=0.4;
+      a.angle=a._fleeCommitA;
+      this.moveCreatureSwept(a,spd*0.9,dt);
+    }
+    return true;
+  }
+
+  updateWildlifeEcosystem(id,a,dt){
+    if(!a||a.hp<=0||a.dead)return false;
+    // Bees keep their hive routines.
+    if(this.isWildBeeType?.(a.type))return false;
+    // Combat / player aggro always wins.
+    if(this.animalAggro.has(id)||a.tameFailedAggro||a.desperateAggro||(a.recentHit||0)>0||(a.combat||0)>1.5)return false;
+    if(this.enemyOwnerByPet.has(id))return false;
+
+    this.ensureWildHunger(a);
+    const diet=wildDietKind(a.type);
+    const stage=String(a.stage||"adult");
+    const now=this.state.worldTime;
+
+    // Digest sleep: full carnivores/omnivores after a meal stay asleep 30s.
+    if(a._digestUntil&&now<a._digestUntil){
+      a.sleeping=true;
+      a.enraged=false;
+      return true;
+    }
+    if(a._digestUntil&&now>=a._digestUntil){
+      a._digestUntil=0;
+      a._mealsEaten=0;
+      // Superboss/Big Momma often stay sleepy after digest; adults/bosses wake to hunt again.
+      if(stage==="superboss"||stage==="bigmomma"){
+        if(Math.random()<0.55){a.sleeping=true;return true;}
+      }
+      a.sleeping=false;
+    }
+
+    // Stage sleep bias: superboss/big momma sleep more; adults/bosses stay awake hunting.
+    if(a.sleeping){
+      const wakeChance=({baby:0.015,adult:0.035,boss:0.028,superboss:0.008,bigmomma:0.005})[stage]||0.02;
+      if(diet==="carnivore"&&wildIsHungry(a)&&Math.random()<wakeChance*dt*8){
+        a.sleeping=false;
+      }else if(diet!=="carnivore"&&Math.random()<wakeChance*dt*5){
+        a.sleeping=false;
+      }else{
+        return true; // stay sleeping
+      }
+    }
+
+    // ---- HERBIVORES ----
+    if(diet==="herbivore"){
+      this.assignWildHerd(id,a);
+      // Flee carnivores
+      const threat=this.nearestCarnivoreThreat(id,a,320);
+      if(threat){
+        this.steerSmartFlee(id,a,threat.obj,dt);
+        return true;
+      }
+      // Hungry → chomp plants (shake only)
+      if(wildIsHungry(a)||(Number(a._forageT)||0)>0){
+        a._forageT=Math.max(0,(Number(a._forageT)||0)-dt);
+        let plant=null;
+        if(a._foragePlantId){
+          const r=this.state.resources.get(a._foragePlantId);
+          if(r&&r.alive)plant={id:a._foragePlantId,obj:r,d:dist(a.x,a.y,r.x,r.y)};
+          else a._foragePlantId="";
+        }
+        if(!plant)plant=this.nearestEdiblePlant(a,420);
+        if(plant){
+          a._foragePlantId=plant.id;
+          if(plant.d>28){
+            smoothTurn(a,angTo(a.x,a.y,plant.obj.x,plant.obj.y),dt,4.0);
+            this.moveCreatureSwept(a,(a.speed||60)*.72,dt);
+          }else{
+            // Eating — vulnerable (no flee unless already threatened above)
+            a.angle=angTo(a.x,a.y,plant.obj.x,plant.obj.y)+Math.sin(now*5+id.length)*.4;
+            a._forageT=Math.max(a._forageT,0.6);
+            // Keep shuffling while eating so they never look frozen.
+            this.moveCreatureSwept(a,Math.max(10,(Number(a.speed)||60)*.22),dt);
+            a._eatPulse=(Number(a._eatPulse)||0)-dt;
+            if(a._eatPulse<=0){
+              a._eatPulse=0.55;
+              this.shakePlantResource(plant.id,plant.obj);
+              a._mealsEaten=(Number(a._mealsEaten)||0)+0.35; // plants fill slower
+              if(a._mealsEaten>=wildMealsNeeded(a)*0.7){
+                a._mealsEaten=0;
+                a._digestUntil=now+18;
+                a.sleeping=true;
+                a._foragePlantId="";
+              }
+            }
+          }
+          return true;
+        }
+      }
+      // Herd cohesion
+      const leader=this.herdLeaderPos(a);
+      if(leader&&leader!==a&&dist(a.x,a.y,leader.x,leader.y)>90){
+        smoothTurn(a,angTo(a.x,a.y,leader.x,leader.y),dt,3.2);
+        this.moveCreatureSwept(a,(a.speed||60)*.48,dt);
+        return true;
+      }
+      // Idle wander + occasional nap
+      a.wanderT=(a.wanderT||0)-dt;
+      if(a.wanderT<=0){a.wanderA=rand(0,TAU);a.wanderT=rand(1.6,3.8);if(Math.random()<0.12)a.sleeping=true;}
+      if(!a.sleeping){smoothTurn(a,a.wanderA||0,dt,3.0);this.moveCreatureSwept(a,(a.speed||60)*.38,dt);}
+      return true;
+    }
+
+    // ---- CARNIVORES ----
+    if(diet==="carnivore"){
+      const huntBias=({baby:0.4,adult:1.0,boss:1.0,superboss:0.35,bigmomma:0.22})[stage]||0.7;
+      if(wildIsHungry(a)&&Math.random()<huntBias){
+        const prey=this.nearestWildPrey(id,a,480);
+        if(prey){
+          a.sleeping=false;
+          this.animalAggro.set(id,{kind:"animal",id:prey.id});
+          a.enraged=true;
+          a.combat=Math.max(a.combat||0,4);
+          const face=angTo(a.x,a.y,prey.obj.x,prey.obj.y);
+          smoothTurn(a,face,dt,5.0);
+          this.moveCreatureSwept(a,(a.speed||60)*1.08,dt);
+          return true;
+        }
+      }
+      // Not hunting — nap more if large stages
+      a.wanderT=(a.wanderT||0)-dt;
+      if(a.wanderT<=0){
+        a.wanderA=rand(0,TAU);a.wanderT=rand(1.4,3.5);
+        const nap=({adult:0.08,boss:0.10,superboss:0.28,bigmomma:0.38,baby:0.18})[stage]||0.12;
+        if(this.wildCanSleepNow(id,a)&&Math.random()<nap)a.sleeping=true;
+      }
+      if(!a.sleeping){smoothTurn(a,a.wanderA||0,dt,3.2);this.moveCreatureSwept(a,(a.speed||60)*.42,dt);}
+      return true;
+    }
+
+    // ---- OMNIVORES (least aggressive) ----
+    if(diet==="omnivore"){
+      // Mild hunger: sometimes berries, sometimes a rabbit if very hungry
+      if(wildIsHungry(a)){
+        if(Math.random()<0.55){
+          const plant=this.nearestEdiblePlant(a,360);
+          if(plant){
+            if(plant.d>26){smoothTurn(a,angTo(a.x,a.y,plant.obj.x,plant.obj.y),dt,3.6);this.moveCreatureSwept(a,(a.speed||60)*.55,dt);}
+            else{
+              a._eatPulse=(Number(a._eatPulse)||0)-dt;
+              if(a._eatPulse<=0){a._eatPulse=0.7;this.shakePlantResource(plant.id,plant.obj);a._mealsEaten=(Number(a._mealsEaten)||0)+0.5;if(a._mealsEaten>=2){a._mealsEaten=0;a._digestUntil=now+16;a.sleeping=true;}}
+            }
+            return true;
+          }
+        }
+        const prey=this.nearestWildPrey(id,a,300);
+        if(prey&&Math.random()<0.35){
+          this.animalAggro.set(id,{kind:"animal",id:prey.id});
+          a.enraged=true;
+          return false; // fall into combat path next
+        }
+      }
+      a.wanderT=(a.wanderT||0)-dt;
+      if(a.wanderT<=0){a.wanderA=rand(0,TAU);a.wanderT=rand(1.8,4.0);if(Math.random()<0.14)a.sleeping=true;}
+      if(!a.sleeping){smoothTurn(a,a.wanderA||0,dt,3.0);this.moveCreatureSwept(a,(a.speed||60)*.40,dt);}
+      return true;
+    }
+    return false;
+  }
+
   updateAnimals(dt){
     this.updateHiveBeeSpawners(dt);
-    // Multiplayer adaptation of the offline wildlife loop. The target selection
-    // uses the nearest living player because online can have several players,
-    // but the movement speeds, ranges, flee rules, bite contact and ability
-    // timing intentionally match the offline rules.
+    // Rebuild proximity anchors once per tick (players + pets). Reused by the
+    // nearby-player checks so each animal does not rescan the whole player list.
+    if(!this._proxAnchors)this._proxAnchors=[];
+    this._proxAnchors.length=0;
+    for(const[,p]of this.state.players){if(p&&!p.dead)this._proxAnchors.push(p.x,p.y);}
+    for(const[,p]of this.state.pets){if(p&&!p.dead&&p.hp>0)this._proxAnchors.push(p.x,p.y);}
     for(const[id,a]of this.state.animals){
       if(!a)continue;
       // Hard death invariant: a zero-HP wild animal can never stay in the
@@ -3794,17 +4609,26 @@ export class WorldRoom extends Room {
         a.hp=0;a.dead=true;a.enraged=false;a.combat=0;a.sleeping=false;
         this.broadcastEntityHealth("animal",id,a);
         this.state.animals.delete(id);
-        this.animalAggro.delete(id);this.animalFleeFrom.delete(id);this.clearWildMate(id);
+        this.testFriendlyIds?.delete(id);this.animalAggro.delete(id);this.animalFleeFrom.delete(id);this.clearWildMate(id);
         for(const[petId,focus]of Array.from(this.petFocusTargets.entries())){
           if(focus&&focus.kind==="animal"&&focus.id===id){this.petFocusTargets.delete(petId);this.petHuntState.delete(petId);this.petFollowState.delete(petId);this.petChaseState.delete(petId);}
         }
         continue;
       }
-      if(a.dead){this.state.animals.delete(id);this.animalAggro.delete(id);this.animalFleeFrom.delete(id);this.clearWildMate(id);continue;}
+      if(a.dead){this.state.animals.delete(id);this.testFriendlyIds?.delete(id);this.animalAggro.delete(id);this.animalFleeFrom.delete(id);this.clearWildMate(id);continue;}
+      // If last tick was asleep and this tick is awake, fire the wave (covers every wake path).
+      if(a.__prevSleeping&&!a.sleeping)this.bossWakeShockwave(a);
+      a.__prevSleeping=!!a.sleeping;
       const _alwaysMoveX=a.x,_alwaysMoveY=a.y;
       const forcedActive=this.enemyOwnerByPet.has(id)||this.animalAggro.has(id)||this.wildMateTargets.has(id)||a.tameFailedAggro||a.desperateAggro||(a.recentHit||0)>0;
       if(!forcedActive&&!this.hasNearbyPlayerOrPet(a.x,a.y,1250))continue;
       if(this.keepWildInHomeBiome(id,a,dt))continue;
+      // Ecosystem AI (hunt / forage / herd / digest) when not in a forced fight.
+      if(!forcedActive&&this.updateWildlifeEcosystem(id,a,dt)){
+        a.x=clamp(a.x,20,WORLD_W-20);a.y=clamp(a.y,20,WORLD_H-20);
+        this.resolveStatic(a,(a.r||18)*.68);
+        continue;
+      }
       const moveStartX=a.x,moveStartY=a.y;
 
       a.flash=Math.max(0,(a.flash||0)-dt);
@@ -3830,8 +4654,20 @@ export class WorldRoom extends Room {
 
       if(a.recentHit<=0&&a.hp<a.maxHp)a.hp=Math.min(a.maxHp,a.hp+Math.max(.8,a.maxHp*.018)*dt);
 
-      if(this.wildAttackBlockingResource(id,a)){this.resolveStatic(a,(a.r||18)*.68);continue;}
-      if(this.tryWildEatBerry(id,a,dt)){this.resolveStatic(a,(a.r||18)*.68);continue;}
+      // Blocked by a resource: bite it down while still moving (handled inside).
+      const chasingPlayerOrPet=(()=>{const r=this.animalAggro.get(id);return !!(r&&(r.kind==="player"||r.kind==="pet"));})();
+      if(chasingPlayerOrPet)a._blockingResourceId="";
+      else if(this.wildAttackBlockingResource(id,a)){
+        // Extra push along the face so they keep grinding into the resource.
+        this.moveCreatureSwept(a,Math.max(16,(Number(a.speed)||60)*.36),dt);
+        this.resolveStatic(a,(a.r||18)*.68);
+        continue;
+      }
+      if(!chasingPlayerOrPet&&!a.enraged&&this.tryWildEatBerry(id,a,dt)){
+        a.angle=(Number(a.angle)||0)+Math.sin(this.state.worldTime*4+id.length)*.35;
+        this.moveCreatureSwept(a,Math.max(10,(Number(a.speed)||60)*.22),dt);
+        this.resolveStatic(a,(a.r||18)*.68);continue;
+      }
 
       if(this.updateWildMating(id,a,dt)){a.x=clamp(a.x,20,WORLD_W-20);a.y=clamp(a.y,20,WORLD_H-20);this.resolveStatic(a,(a.r||18)*.68);if(!a.sleeping&&!a.dead&&dist(_alwaysMoveX,_alwaysMoveY,a.x,a.y)<.10){this.moveCreatureSwept(a,Math.max(14,(Number(a.speed)||60)*.24),dt);this.resolveStatic(a,(a.r||18)*.68);}continue;}
       // Hive bee reproduction is handled by the 5-minute hatch cycle and the every-10-nights queen/drone brood event.
@@ -3877,15 +4713,25 @@ export class WorldRoom extends Room {
 
       if(ref&&target){
         const fightKey=`${ref.kind}:${ref.id}`;
-        if(a.stage!=="baby"&&a._abilityFightKey!==fightKey&&dist(a.x,a.y,target.x,target.y)<220){a._abilityFightKey=fightKey;a.abilityCd=0;this.wildUseAbility(id,a,ref,target);}
-        // Exact offline hostileTarget behavior: always keep moving toward the
-        // locked target; bite only when the visible head reaches it.
+        // Special ability fires immediately when they get mad at a player/pet, then on every cooldown.
+        if(a.stage!=="baby"&&(ref.kind==="player"||ref.kind==="pet")){
+          if(a._abilityFightKey!==fightKey){a._abilityFightKey=fightKey;a.abilityCd=0;}
+          if(a.abilityCd<=0&&dist(a.x,a.y,target.x,target.y)<280)this.wildUseAbility(id,a,ref,target);
+        }else if(a.stage!=="baby"&&a._abilityFightKey!==fightKey&&dist(a.x,a.y,target.x,target.y)<220){
+          a._abilityFightKey=fightKey;a.abilityCd=0;this.wildUseAbility(id,a,ref,target);
+        }
         a.sleeping=false;a.enraged=true;a.combat=Math.max(a.combat||0,2);
+        a._blockingResourceId="";
         const face=angTo(a.x,a.y,target.x,target.y);
-        smoothTurn(a,face,dt,5.0);
+        // Snakes / large stages turn faster when in bite range so the head lines up.
+        const dT=dist(a.x,a.y,target.x,target.y);
+        const turnRate=(a.type==="snake"||["boss","superboss","bigmomma"].includes(String(a.stage||"")))?(dT<120?9.5:6.5):5.0;
+        smoothTurn(a,face,dt,turnRate);
         this.moveCreatureSwept(a,(a.speed||60)*1.05,dt);
         if(this.wildAttackConnects(a,ref,target)&&a.atkCd<=0)this.performAnimalBite(id,a,{ref,obj:target});
-        if(a.stage!=="baby"&&a.abilityCd<=0&&dist(a.x,a.y,target.x,target.y)<220)this.wildUseAbility(id,a,ref,target);
+        // Extra close-range bite check with grace for big bodies.
+        else if(a.atkCd<=0&&dT<(Number(a.r)||18)*1.8+40&&animalAttackContact(a,ref,target,12))this.performAnimalBite(id,a,{ref,obj:target});
+        if(a.stage!=="baby"&&a.abilityCd<=0&&dist(a.x,a.y,target.x,target.y)<280)this.wildUseAbility(id,a,ref,target);
       }else{
         const nearestPlayer=this.nearestPlayer(a.x,a.y,Infinity);
         const dPlayer=nearestPlayer?nearestPlayer.d:Infinity;
@@ -3904,16 +4750,13 @@ export class WorldRoom extends Room {
 
         // Never let a stale sleep flag pause an active fight or flee. Fresh
         // aggro/hits and the short post-flee wake window always win over sleep.
-        if(a.sleeping&&!this.wildCanSleepNow(id,a))a.sleeping=false;
+        if(a.sleeping&&!this.wildCanSleepNow(id,a))this.tryWakeAnimal(id,a);
         if(!a.sleeping){
           // Hit-triggered flee remembers the actual attacker, just like offline.
           if(!a.tameFailedAggro&&!a.desperateAggro&&a.fleeUntil&&this.state.worldTime<a.fleeUntil){
             let fleeRef=this.animalFleeFrom.get(id)||playerRef;
             let fleeObj=this.targetObject(fleeRef)||playerObj;
-            if(fleeObj){
-              const fleeA=angTo(fleeObj.x,fleeObj.y,a.x,a.y);a.wanderA=fleeA;smoothTurn(a,fleeA,dt,4.5);
-              this.moveCreatureSwept(a,(a.speed||60)*1.15,dt);
-            }
+            if(fleeObj)this.steerSmartFlee(id,a,fleeObj,dt);
           }else{
             if(a.fleeUntil&&this.state.worldTime>=a.fleeUntil){a.fleeUntil=0;this.animalFleeFrom.delete(id);}
 
@@ -3922,8 +4765,7 @@ export class WorldRoom extends Room {
             const ambientFlee=!a.enraged&&!a.tameFailedAggro&&!a.desperateAggro&&playerObj&&babyAlwaysFlees&&dPlayer<185;
             if(ambientFlee){
               a.sleeping=false;this.animalFleeFrom.set(id,playerRef);a.fleeUntil=Math.max(a.fleeUntil||0,this.state.worldTime+.55);this.markWildStayAwake(a,3.1);
-              const fleeA=angTo(playerObj.x,playerObj.y,a.x,a.y);a.wanderA=fleeA;smoothTurn(a,fleeA,dt,4.5);
-              this.moveCreatureSwept(a,(a.speed||60)*1.24,dt);
+              this.steerSmartFlee(id,a,playerObj,dt);
             }else{
               const neutralBeeCalm=this.isNeutralBeeType(a.type)&&!a.enraged&&!a.tameFailedAggro&&!a.desperateAggro&&!this.animalAggro.has(id);
               const fluteSnakeCalm=this.snakeFluteCalmActive(a);
@@ -3985,9 +4827,27 @@ export class WorldRoom extends Room {
 
       a.x=clamp(a.x,20,WORLD_W-20);a.y=clamp(a.y,20,WORLD_H-20);
       this.resolveStatic(a,(a.r||18)*.68);
-      if(!a.sleeping&&!a.dead&&a.hp>0&&dist(_alwaysMoveX,_alwaysMoveY,a.x,a.y)<.10){
-        this.moveCreatureSwept(a,Math.max(14,(Number(a.speed)||60)*.24),dt);
-        this.resolveStatic(a,(a.r||18)*.68);
+      // Animals must keep moving while awake — only speed changes, never a full stop.
+      if(!a.sleeping&&!a.dead&&a.hp>0){
+        const moved=dist(_alwaysMoveX,_alwaysMoveY,a.x,a.y);
+        if(moved<.35){
+          a._stuckT=(Number(a._stuckT)||0)+dt;
+          // Pivot and push until free of whatever is pinning them.
+          a.wanderA=(Number(a.wanderA)||Number(a.angle)||0)+(a._stuckT>0.4?2.4:1.1)*((id.charCodeAt(id.length-1)&1)?1:-1);
+          a.angle=a.wanderA;
+          const boost=Math.max(22,(Number(a.speed)||60)*(a._stuckT>1.2?0.85:0.45));
+          this.moveCreatureSwept(a,boost,dt);
+          this.resolveStatic(a,(a.r||18)*.68);
+          // Hard nudge if still stuck against statics.
+          if(dist(_alwaysMoveX,_alwaysMoveY,a.x,a.y)<.2){
+            a.x=clamp(a.x+Math.cos(a.angle)*10,20,WORLD_W-20);
+            a.y=clamp(a.y+Math.sin(a.angle)*10,20,WORLD_H-20);
+            this.resolveStatic(a,(a.r||18)*.68);
+            a._blockingResourceId="";
+          }
+        }else{
+          a._stuckT=Math.max(0,(Number(a._stuckT)||0)-dt*2);
+        }
       }
       this.carryEverythingTouchedByAnimal(id,a,a.x-moveStartX,a.y-moveStartY);
     }
@@ -4013,10 +4873,15 @@ export class WorldRoom extends Room {
       const correction=Math.min(hit.overlap+.45,8.5+Math.sqrt(Math.max(0,hit.overlap))*.55);
 
       const mobility=animalPushMobility(obj);
-      let animalShare=Math.max(.24,Math.min(.80,.24+mobility*.64));
+      // mobility high → animal slides away easily; low → player bounces off.
+      let animalShare=Math.max(.05,Math.min(.88,.08+mobility*.90));
+      const stage=String(obj.stage||"adult");
+      if(stage==="superboss")animalShare=Math.min(animalShare,0.10);
+      if(stage==="bigmomma")animalShare=Math.min(animalShare,0.07);
+      if(["bear","boar"].includes(obj.type))animalShare=Math.min(animalShare, stage==="baby"?0.28:0.18);
       const ownPet=isPet&&obj.ownerId===playerId;
       if(ownPet)animalShare=Math.max(.90,animalShare);
-      if(movingInto)animalShare=Math.min(.94,animalShare+.08);
+      if(movingInto&&animalShare>0.15)animalShare=Math.min(.92,animalShare+.06);
       const playerShare=1-animalShare;
 
       const oldPX=player.x,oldPY=player.y;
@@ -4334,20 +5199,53 @@ export class WorldRoom extends Room {
     if(a.fleeUntil&&this.state.worldTime<a.fleeUntil&&fleeObj){a._blockingResourceId="";return true;}
     const info=PET_TYPES[a.type]||{},naturalChaser=a.stage!=="baby"&&!info.friendly;
     const chaseRange=wildPlayerAggroRange(a);
-    if(naturalChaser&&!this.snakeFluteCalmActive(a)){const near=this.nearestPlayer(a.x,a.y,chaseRange);if(near){this.animalAggro.set(id,{kind:"player",id:near.id});a.sleeping=false;a.enraged=true;a.combat=Math.max(a.combat||0,5);a._blockingResourceId="";return true;}}
+    if(naturalChaser&&!this.snakeFluteCalmActive(a)){const near=this.nearestPlayer(a.x,a.y,chaseRange);if(near){this.animalAggro.set(id,{kind:"player",id:near.id});if(a.sleeping)this.tryWakeAnimal(id,a);else a.sleeping=false;a.enraged=true;a.combat=Math.max(a.combat||0,5);a._blockingResourceId="";return true;}}
     return false;
   }
   wildAttackBlockingResource(id,a){
+    // When blocked by a tree/rock/bush, keep facing it and bite until it breaks.
+    // Resources take repeated bites (they do not vanish instantly).
     if(!a||a.hp<=0||a.sleeping)return false;
     if(this.wildResourceCombatInterrupt(id,a))return false;
+    // Never interrupt a chase on a player/pet for resource chewing.
+    const ag=this.animalAggro.get(id);
+    if(ag&&(ag.kind==="player"||ag.kind==="pet")){a._blockingResourceId="";return false;}
     let rid=a._blockingResourceId||"",r=rid?this.state.resources.get(rid):null;
     if(!this.resourceBlocksCreaturePath(a,r)){const found=this.findBlockingResourceForCreature(a);rid=found?.id||"";r=found?.r||null;}
-    if(!rid||!r){a._blockingResourceId="";return false;}
+    if(!rid||!r||!r.alive){a._blockingResourceId="";return false;}
     a._blockingResourceId=rid;
+    // Face the blocker and keep trying to move into/along it.
+    const face=angTo(a.x,a.y,r.x,r.y);
+    a.angle=face;
+    // Side-shuffle so they don't look frozen between bites.
+    const side=((String(id).charCodeAt(String(id).length-1)||0)&1)?1:-1;
+    a.angle=face+side*0.55;
+    this.moveCreatureSwept(a,Math.max(14,(Number(a.speed)||60)*.42),0.05);
+    a.angle=face;
     if((a.atkCd||0)>0)return true;
-    a.atkCd=animalAttackCooldown(a.type,a.stage,false);a.attackAnim=.22;
-    const blockers=this.blockingResourcesForCreature(a,6);if(!blockers.length)blockers.push({id:rid,r});
-    for(const b of blockers){if(b.r.type==="rainforestHive"||this.isBeeFlowerResource(b.r)){this.broadcastFx({kind:"hit",x:b.r.x,y:b.r.y,text:"",color:this.isBeeFlowerResource(b.r)?"#ef8ac4":"#d0ad4c"});continue;}const dmg=this.petResourceDamage(a,b.r,false);b.r.hp=Math.max(0,(b.r.hp||1)-dmg);this.broadcastFx({kind:"hit",x:b.r.x,y:b.r.y,text:"",color:b.r.type==="bush"?"#d1315c":(b.r.type==="rock"?"#a9b3bd":"#c99a5b")});this.broadcastEntityHealth("resource",b.id,b.r);if(b.r.hp<=0){b.r.hp=0;b.r.alive=false;this.broadcastEntityHealth("resource",b.id,b.r);this.resourceRespawns.set(b.id,rand(12,22));}}
+    // Gradual damage — big animals bite harder but still need several hits.
+    a.atkCd=Math.max(0.45, animalAttackCooldown(a.type,a.stage,false)*0.85);
+    a.attackAnim=.22;
+    const blockers=this.blockingResourcesForCreature(a,4);if(!blockers.length)blockers.push({id:rid,r});
+    for(const b of blockers){
+      if(!b.r||!b.r.alive)continue;
+      if(b.r.type==="rainforestHive"||this.isBeeFlowerResource(b.r)){
+        this.broadcastFx({kind:"hit",x:b.r.x,y:b.r.y,text:"",color:this.isBeeFlowerResource(b.r)?"#ef8ac4":"#d0ad4c"});
+        continue;
+      }
+      const raw=this.petResourceDamage(a,b.r,false);
+      // Cap per-bite damage so resources take multiple bites to break.
+      const maxHp=Math.max(1,Number(b.r.maxHp)||Number(b.r.hp)||8);
+      const dmg=Math.min(Math.max(0.35, raw*0.55), maxHp*0.22);
+      b.r.hp=Math.max(0,(Number(b.r.hp)||1)-dmg);
+      this.broadcastFx({kind:"hit",x:b.r.x,y:b.r.y-(b.r.canopyR||12)*.2,text:Math.max(1,Math.round(dmg)),color:b.r.type==="bush"?"#d1315c":(b.r.type==="rock"?"#a9b3bd":"#c99a5b")});
+      this.broadcastEntityHealth("resource",b.id,b.r);
+      if(b.r.hp<=0){
+        b.r.hp=0;b.r.alive=false;
+        this.broadcastEntityHealth("resource",b.id,b.r);
+        this.resourceRespawns.set(b.id,rand(12,22));
+      }
+    }
     if(!r.alive)a._blockingResourceId="";
     return true;
   }
@@ -4386,7 +5284,10 @@ export class WorldRoom extends Room {
         const d=dist(x,y,s.x,s.y),min=pr+s.r+4;
         if(d<min){const a=d>.01?angTo(s.x,s.y,x,y):(p.angle||0);x=s.x+Math.cos(a)*min;y=s.y+Math.sin(a)*min;}
       }
-      for(const[,w]of this.state.walls){const d=dist(x,y,w.x,w.y),min=pr+w.r+5;if(d<min){const a=d>.01?angTo(w.x,w.y,x,y):(p.angle||0);x=w.x+Math.cos(a)*min;y=w.y+Math.sin(a)*min;}}
+      for(const[,w]of this.state.walls){
+        if(String(w.kind||"")==="stoneSpike"&&((w.ownerId&&String(w.ownerId)===String(p.ownerId||""))||(w.sourcePetId&&this.state.pets.get(String(w.sourcePetId))===p)))continue;
+        const d=dist(x,y,w.x,w.y),min=pr+w.r+5;if(d<min){const a=d>.01?angTo(w.x,w.y,x,y):(p.angle||0);x=w.x+Math.cos(a)*min;y=w.y+Math.sin(a)*min;}
+      }
       for(const[,t]of this.state.towers){if(!t||t.hp<=0)continue;const tr=towerSolidRadius(t),d=dist(x,y,t.x,t.y),min=pr+tr+5;if(d<min){const a=d>.01?angTo(t.x,t.y,x,y):(p.angle||0);x=t.x+Math.cos(a)*min;y=t.y+Math.sin(a)*min;}}
     }
     return{x:clamp(x,24,WORLD_W-24),y:clamp(y,24,WORLD_H-24)};
@@ -4650,70 +5551,104 @@ export class WorldRoom extends Room {
           this.petFollowState.set(id,fs);
         }
 
-        // Distance alone controls follow. Being in motion does NOT force a nearby
-        // pet to glue itself to the player; it may keep wandering inside its leash.
+        // Follow leash:
+        //  - far away → run back toward a safe ring around the owner (never through them)
+        //  - near owner → keep wandering around them (never freeze / idle-stop)
+        const personalSpace=Math.max(followRange.stop, PLAYER_R+Math.max(12,(Number(p.r)||18)*.78)+22);
         if(!fs.returning&&ownerDistance>followRange.start)fs.returning=true;
-        if(fs.returning&&ownerDistance<=followRange.settle){
-          fs.returning=false;fs.roamT=0;fs.roamX=null;fs.roamY=null;fs.stuckT=0;
+        // Finish the return when we reach the settle ring — then immediately roam.
+        if(fs.returning&&ownerDistance<=Math.max(followRange.settle,personalSpace+8)){
+          fs.returning=false;fs.stuckT=0;fs.roamT=0;fs.roamX=null;fs.roamY=null;
         }
 
         if(fs.returning){
-          // Aim for a point on the safe ring on the pet's current side of the
-          // owner. This prevents the pet from charging through the player's body.
-          let radial=ownerDistance>.001?angTo(followX,followY,p.x,p.y):(owner.angle||0)+Math.PI;
+          // Aim at a point on the safe ring on the pet's side — stop short of the body.
+          let radial=ownerDistance>.001?angTo(followX,followY,p.x,p.y):(Number(owner.angle)||0)+Math.PI;
           if(inputMag>.08&&ownerDistance>followRange.run)radial=Math.atan2(owner.moveY||0,owner.moveX||0)+Math.PI;
-          const targetR=followRange.settle;
+          const targetR=Math.max(followRange.settle,personalSpace+6);
           const returnPoint=this.safePetFollowPoint(p,followX+Math.cos(radial)*targetR,followY+Math.sin(radial)*targetR);
+          // If somehow still pointed into the player, bias outward.
+          if(dist(returnPoint.x,returnPoint.y,followX,followY)<personalSpace){
+            returnPoint.x=followX+Math.cos(radial)*personalSpace;
+            returnPoint.y=followY+Math.sin(radial)*personalSpace;
+          }
           const targetAngle=angTo(p.x,p.y,returnPoint.x,returnPoint.y);
-          smoothTurn(p,targetAngle,dt,ownerDistance>=followRange.dash?7.4:ownerDistance>=followRange.run?6.2:5.0);
+          smoothTurn(p,targetAngle,dt,ownerDistance>=followRange.dash?8.0:ownerDistance>=followRange.run?6.5:5.4);
 
-          // Too far = run back. Very far = dash. As the pet reaches the owner,
-          // ease back to a controlled walk before switching to wander mode.
           const stoneMove=petStoneFruitMoveMul(p);
-          let followSpeed=Math.max((Number(p.speed)||60)*1.16,ownerMoveSpeed*1.02+8);
-          if(ownerDistance>=followRange.dash)followSpeed=Math.max((Number(p.speed)||60)*2.75,ownerMoveSpeed*1.72+40);
-          else if(ownerDistance>=followRange.run)followSpeed=Math.max((Number(p.speed)||60)*1.72,ownerMoveSpeed*1.20+16);
-          else if(ownerDistance<followRange.settle+45)followSpeed=Math.max(24,(Number(p.speed)||60)*.72);
-          followSpeed=Math.max(12,followSpeed*stoneMove);
+          let followSpeed=Math.max((Number(p.speed)||60)*1.20,ownerMoveSpeed*1.05+10);
+          if(ownerDistance>=followRange.dash)followSpeed=Math.max((Number(p.speed)||60)*2.80,ownerMoveSpeed*1.75+40);
+          else if(ownerDistance>=followRange.run)followSpeed=Math.max((Number(p.speed)||60)*1.80,ownerMoveSpeed*1.25+16);
+          else if(ownerDistance<followRange.settle+50)followSpeed=Math.max(28,(Number(p.speed)||60)*.78);
+          followSpeed=Math.max(14,followSpeed*stoneMove);
+
+          // Soft brake when about to enter personal space so they don't body-check the player.
+          if(ownerDistance<personalSpace+28)followSpeed=Math.min(followSpeed,Math.max(16,(Number(p.speed)||60)*.55));
 
           const sx=p.x,sy=p.y;this.moveCreatureSwept(p,followSpeed,dt);
+          // Hard separation if we still clipped the owner.
+          const dAfter=dist(p.x,p.y,followX,followY);
+          if(dAfter<personalSpace){
+            const pushA=angTo(followX,followY,p.x,p.y);
+            p.x=followX+Math.cos(pushA)*personalSpace;
+            p.y=followY+Math.sin(pushA)*personalSpace;
+          }
           const moved=dist(sx,sy,p.x,p.y),expected=Math.max(.001,followSpeed*dt);
           if(moved<Math.max(.18,expected*.18)){
             fs.stuckT+=dt;
             if(fs.stuckT>.28)this.petAttackStuckResource(p.ownerId,p);
             if(fs.stuckT>.10){
               p.angle=targetAngle+fs.avoidSide*.72;
-              const ax=p.x,ay=p.y;this.moveCreatureSwept(p,followSpeed*.88,dt);
-              if(dist(ax,ay,p.x,p.y)<.16)fs.avoidSide*=-1;
+              this.moveCreatureSwept(p,followSpeed*.88,dt);
+              if(dist(sx,sy,p.x,p.y)<.16)fs.avoidSide*=-1;
             }
           }else fs.stuckT=Math.max(0,fs.stuckT-dt*3.2);
 
           if(ownerDistance>followRange.dash+650||fs.stuckT>1.05){
             const rescueA=inputMag>.08?Math.atan2(owner.moveY||0,owner.moveX||0)+Math.PI:radial;
-            const rescue=this.safePetFollowPoint(p,followX+Math.cos(rescueA)*followRange.settle,followY+Math.sin(rescueA)*followRange.settle);
+            const rescue=this.safePetFollowPoint(p,followX+Math.cos(rescueA)*targetR,followY+Math.sin(rescueA)*targetR);
             p.x=rescue.x;p.y=rescue.y;p.angle=angTo(p.x,p.y,followX,followY);fs.stuckT=0;p._blockingResourceId="";
           }
         }else{
-          // Close pets continuously wander from point to point around the owner.
-          // Faster pets get a larger wander ring from petFollowRangeFor().
-          const tooClose=ownerDistance<followRange.stop;
+          // Always wander while near the owner — never stand still.
+          const minRing=personalSpace+10;
+          const maxRing=Math.max(minRing+40,followRange.wanderMax);
           fs.roamT=(Number(fs.roamT)||0)-dt;
-          const targetBad=!Number.isFinite(fs.roamX)||!Number.isFinite(fs.roamY)||dist(fs.roamX,fs.roamY,followX,followY)>followRange.wanderMax+24;
-          const reached=!targetBad&&dist(p.x,p.y,fs.roamX,fs.roamY)<Math.max(15,(p.r||18)*.65);
-          if(tooClose||targetBad||reached||fs.roamT<=0){
-            let a=rand(0,TAU),r=rand(followRange.stop+16,followRange.wanderMax*.94);
-            if(tooClose){a=angTo(followX,followY,p.x,p.y)+rand(-.55,.55);r=Math.max(followRange.stop+30,followRange.settle*.82);}
-            const pt=this.safePetFollowPoint(p,followX+Math.cos(a)*r,followY+Math.sin(a)*r);
-            fs.roamX=pt.x;fs.roamY=pt.y;fs.roamT=rand(.9,2.2);
+          let targetBad=!Number.isFinite(fs.roamX)||!Number.isFinite(fs.roamY);
+          if(!targetBad){
+            const tDist=dist(fs.roamX,fs.roamY,followX,followY);
+            if(tDist<minRing||tDist>maxRing+30)targetBad=true;
           }
-          const a=angTo(p.x,p.y,fs.roamX,fs.roamY);smoothTurn(p,a,dt,2.8);
-          const roamSpeed=Math.max(20,(Number(p.speed)||60)*petStoneFruitMoveMul(p)*.42);
+          const reached=!targetBad&&dist(p.x,p.y,fs.roamX,fs.roamY)<Math.max(12,(p.r||18)*.55);
+          const tooClose=ownerDistance<personalSpace;
+          if(tooClose||targetBad||reached||fs.roamT<=0){
+            // Pick a new roam point on the ring around the owner.
+            let a=rand(0,TAU),r=rand(minRing,maxRing*.96);
+            if(tooClose){a=angTo(followX,followY,p.x,p.y)+rand(-.7,.7);r=rand(minRing+8,Math.min(maxRing,minRing+followRange.settle));}
+            const pt=this.safePetFollowPoint(p,followX+Math.cos(a)*r,followY+Math.sin(a)*r);
+            // Enforce ring even after safe-point projection.
+            const rd=dist(pt.x,pt.y,followX,followY);
+            if(rd<minRing){const aa=angTo(followX,followY,pt.x,pt.y)||a;pt.x=followX+Math.cos(aa)*minRing;pt.y=followY+Math.sin(aa)*minRing;}
+            fs.roamX=pt.x;fs.roamY=pt.y;fs.roamT=rand(0.7,1.8);
+          }
+          const a=angTo(p.x,p.y,fs.roamX,fs.roamY);
+          smoothTurn(p,a,dt,4.0);
+          // Visible idle roam speed — never zero.
+          const roamSpeed=Math.max(28,(Number(p.speed)||60)*petStoneFruitMoveMul(p)*.58);
           const sx=p.x,sy=p.y;this.moveCreatureSwept(p,roamSpeed,dt);
+          // Keep personal space while roaming.
+          const dNow=dist(p.x,p.y,followX,followY);
+          if(dNow<personalSpace){
+            const pushA=angTo(followX,followY,p.x,p.y);
+            p.x=followX+Math.cos(pushA)*personalSpace;
+            p.y=followY+Math.sin(pushA)*personalSpace;
+            fs.roamT=0; // pick a farther roam point next tick
+          }
           const moved=dist(sx,sy,p.x,p.y);
-          if(moved<Math.max(.14,roamSpeed*dt*.18)){
+          if(moved<Math.max(.12,roamSpeed*dt*.15)){
             fs.roamStuckT=(Number(fs.roamStuckT)||0)+dt;fs.roamT=0;fs.avoidSide*=-1;
-            p.angle=a+fs.avoidSide*.85;this.moveCreatureSwept(p,roamSpeed*.9,dt);
-            if(fs.roamStuckT>.85){fs.roamT=0;fs.roamStuckT=0;}
+            p.angle=a+fs.avoidSide*.9;this.moveCreatureSwept(p,roamSpeed,dt);
+            if(fs.roamStuckT>.6){fs.roamT=0;fs.roamStuckT=0;}
           }else fs.roamStuckT=Math.max(0,(Number(fs.roamStuckT)||0)-dt*3);
         }
       }
@@ -4926,7 +5861,7 @@ export class WorldRoom extends Room {
         // Player-owned pet spike walls (including Walrus prisons) can hurt enemy players/pets on contact.
         if(w.sourcePetId&&w.ownerId){
           for(const[pid,pl]of this.state.players){if(pid===w.ownerId||pl.dead||dist(w.x,w.y,pl.x,pl.y)>w.r+PLAYER_R)continue;const key=`${id}:player:${pid}`,next=this.wallSpikeNext.get(key)||0;if(now<next)continue;this.damageTarget({kind:"player",id:pid},w.spikeDmg,"pet",w.sourcePetId);this.wallSpikeNext.set(key,now+.50);}
-          for(const[petId,pet]of this.state.pets){if(pet.ownerId===w.ownerId||pet.dead||!animalProjectileTouch(pet,w.x,w.y,w.r+2))continue;const key=`${id}:pet:${petId}`,next=this.wallSpikeNext.get(key)||0;if(now<next)continue;this.damageTarget({kind:"pet",id:petId},w.spikeDmg,"pet",w.sourcePetId);this.wallSpikeNext.set(key,now+.50);}
+          for(const[petId,pet]of this.state.pets){if(pet.ownerId===w.ownerId||petId===w.sourcePetId||pet.dead||!animalProjectileTouch(pet,w.x,w.y,w.r+2))continue;const key=`${id}:pet:${petId}`,next=this.wallSpikeNext.get(key)||0;if(now<next)continue;this.damageTarget({kind:"pet",id:petId},w.spikeDmg,"pet",w.sourcePetId);this.wallSpikeNext.set(key,now+.50);}
         }
         // A wild spike wall can repeatedly damage every player or pet who remains on it.
         const wildAnimalId=this.hostileWildWalls.get(id);
@@ -5062,6 +5997,17 @@ export class WorldRoom extends Room {
     }
 
     this.updateTime(dt);
+    // Short wake-slide drift on pets after boss wake shockwave.
+    for(const[,pet]of this.state.pets){
+      if(!pet||pet.dead)continue;
+      if((Number(pet._wakeSlideUntil)||0)<=this.state.worldTime){pet._wakeSlideVx=0;pet._wakeSlideVy=0;continue;}
+      pet.x=clamp(pet.x+(Number(pet._wakeSlideVx)||0)*dt,16,WORLD_W-16);
+      pet.y=clamp(pet.y+(Number(pet._wakeSlideVy)||0)*dt,16,WORLD_H-16);
+      pet._wakeSlideVx*=Math.pow(0.08,dt); // decay
+      pet._wakeSlideVy*=Math.pow(0.08,dt);
+      this.resolveStatic?.(pet,Math.max(8,(pet.r||16)*.6));
+    }
+
     this.updateAbilityStatuses(dt);
     this.updateActivePetAbilities(dt);
     this.updateActiveWildAbilities(dt);
