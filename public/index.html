@@ -15010,15 +15010,18 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   const viperMotionProfile = creatureMotionRatios(rawRatio);
   const cadenceRatio = viperMotionProfile.cadence;
   const strideRatio = viperMotionProfile.stride;
-  // Slow movement still gets a readable wave (floor so walk isn't tiny).
-  const targetMotion = (a.sleeping || layout.sleep) ? 0 : (rawRatio > 0.01 ? Math.min(1, Math.max(0.45, rawRatio)) : 0);
-  const follow = 1 - Math.exp(-visualDt * (targetMotion > (a._viperMotion || 0) ? 6.2 : 3.2));
+  // Slither is ALWAYS small. Speed only makes the wave cycle faster — never wider.
+  const moving = !(a.sleeping || layout.sleep) && rawRatio > 0.02;
+  const targetMotion = moving ? Math.min(1, 0.35 + rawRatio * 0.45) : 0;
+  const follow = 1 - Math.exp(-visualDt * (targetMotion > (a._viperMotion || 0) ? 7.0 : 4.0));
   a._viperMotion = (a._viperMotion || 0) + (targetMotion - (a._viperMotion || 0)) * follow;
-  a._viperPhase = (a._viperPhase || 0) + visualDt * (1.05 + cadenceRatio * 2.10);
   const motion = Math.max(0, Math.min(1, a._viperMotion || 0));
+  // Cadence only: faster movement → faster phase, same tiny amplitude.
+  a._viperPhase = (a._viperPhase || 0) + visualDt * (moving ? (2.2 + cadenceRatio * 4.4) : 0.6);
   const phase = a._viperPhase || 0;
   const bodyH = scale * heightMul;
-  const amplitude = bodyH * 0.24 * motion * (0.80 + strideRatio * 0.30);
+  // Fixed small amplitude (does not grow with speed/stride).
+  const amplitude = (a.sleeping || layout.sleep) ? 0 : bodyH * 0.055;
 
   const attackT = Math.max(0, Math.min(1, Number(a.attackAnim) || 0));
   const attackPulse = (a.sleeping || layout.sleep) ? 0 : Math.sin(attackT * Math.PI);
@@ -15035,10 +15038,10 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
 
   const n = partMetrics.length;
   function lateralAt(t) {
-    const backWeight = 1.12 - t * 0.75;
-    const primary = Math.sin(phase + t * Math.PI * 1.85);
-    const secondary = Math.sin(phase * 0.5 + t * Math.PI * 0.9) * 0.12;
-    return (primary + secondary) * amplitude * backWeight;
+    // Tip moves a little more than the neck; overall stays tight on the spine.
+    const backWeight = 0.35 + (1 - t) * 0.65;
+    const primary = Math.sin(phase + t * Math.PI * 1.55);
+    return primary * amplitude * backWeight * motion;
   }
 
   // ---- Connected spine chain (fixed bone lengths) ----
@@ -15109,7 +15112,7 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
       }
       if (pass === 0 && detailSpine && waveAmt > 0.01) {
         const t = i / Math.max(1, n - 1);
-        const lat = lateralAt(t) * 0.55;
+        const lat = lateralAt(t) * 0.28;
         const px = -dy / d, py = dx / d;
         dx += px * lat;
         dy += py * lat;
@@ -15149,11 +15152,9 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
     const s = spine[i];
     const ang = s.angle || 0;
     if (m.isHead) {
-      const slowBoost = 0.55 + motion * 0.45;
-      const turnWave = Math.sin(phase * 0.78);
-      const headTurn = -turnWave * (0.16 + motion * 0.10) * slowBoost;
-      const headRot = ang + headTurn + headAttackTilt;
-      // Keep head locked to neck joint — no large independent slide that opens a gap.
+      // Head always aims the way the animal is facing (local +X = faceA).
+      // Spine angle is blended lightly so the neck still looks attached.
+      const headRot = ang * 0.22 + headAttackTilt;
       const neckPull = largeStage ? m.drawW * 0.22 : m.drawW * 0.10;
       ctx.save();
       ctx.translate(s.x + headAttackLunge * 0.65 - Math.cos(ang) * neckPull, s.y - Math.sin(ang) * neckPull);
