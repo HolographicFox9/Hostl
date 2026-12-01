@@ -15107,6 +15107,8 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   const nearCam = (typeof inView === "function") ? inView(hx, hy, 220) : true;
   const detailSpine = !!(a.owned || nearCam) && !(typeof performanceReliefActive === "function" && performanceReliefActive());
   const passes = detailSpine ? 2 : 1;
+  // Max joint bend keeps the spine from folding/tangling on sharp turns.
+  const maxBend = 0.66;
   for (let pass = 0; pass < passes; pass++) {
     for (let i = n - 2; i >= 0; i--) {
       const lead = spineW[i + 1];
@@ -15115,15 +15117,36 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
       let dy = cur.y - lead.y;
       let d = Math.hypot(dx, dy);
       if (d < 0.0001) {
-        let ang = faceA;
+        let ang = faceA + Math.PI;
         if (i + 2 < n) ang = Math.atan2(lead.y - spineW[i + 2].y, lead.x - spineW[i + 2].x);
-        dx = -Math.cos(ang);
-        dy = -Math.sin(ang);
+        dx = Math.cos(ang);
+        dy = Math.sin(ang);
         d = 1;
+      }
+      // Prefer trailing behind the head so movement is head-led.
+      if (i === n - 2) {
+        const prefer = faceA + Math.PI;
+        const curA = Math.atan2(dy, dx);
+        let diff = curA - prefer;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        diff = Math.max(-maxBend, Math.min(maxBend, diff));
+        const na = prefer + diff;
+        dx = Math.cos(na); dy = Math.sin(na); d = 1;
+      } else if (i + 2 < n) {
+        const prev = spineW[i + 2];
+        const parentA = Math.atan2(lead.y - prev.y, lead.x - prev.x);
+        const curA = Math.atan2(dy, dx);
+        let diff = curA - parentA;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        diff = Math.max(-maxBend, Math.min(maxBend, diff));
+        const na = parentA + diff;
+        dx = Math.cos(na); dy = Math.sin(na); d = 1;
       }
       if (pass === 0 && detailSpine && waveAmt > 0.01) {
         const t = i / Math.max(1, n - 1);
-        const lat = lateralAt(t) * 0.28;
+        const lat = lateralAt(t) * 0.18;
         const px = -dy / d, py = dx / d;
         dx += px * lat;
         dy += py * lat;
@@ -24060,22 +24083,28 @@ function updateAnimals(dt) {
       const ownerMoveSpeed = Math.hypot(ownerMoveVX, ownerMoveVY);
       const followRange = petFollowRangeFor(p);
       const ownerDistance = dist(p.x, p.y, player.x, player.y);
+      const personalSpace = Math.max(followRange.stop, PLAYER_R + Math.max(12, (Number(p.r) || 18) * 0.78) + 22);
 
-      // Distance alone controls follow. A nearby pet can keep wandering even
-      // while the player moves, until it actually falls outside its leash.
-      if (!p.followReturning && ownerDistance > followRange.start) p.followReturning = true;
-      if (p.followReturning && ownerDistance <= followRange.settle) {
-        p.followReturning = false;
+      // Chase only when outside the leash. As soon as inside wanderMax, stop
+      // chasing and roam — no freeze gap between "close enough" and wander.
+      if (!p.followReturning && ownerDistance > followRange.start) {
+        p.followReturning = true;
         p._roamTargetX = p._roamTargetY = null;
         p._roamTargetT = 0;
+      }
+      if (p.followReturning && ownerDistance <= followRange.wanderMax) {
+        p.followReturning = false;
         p._followStuckT = 0;
+        // Force a fresh roam target this frame so motion never dies on transition.
+        p._roamTargetX = p._roamTargetY = null;
+        p._roamTargetT = 0;
       }
 
       if (p.followReturning) {
-        let radial = ownerDistance > .001 ? angTo(player.x, player.y, p.x, p.y) : (player.angle || 0) + Math.PI;
+        // Head faces the owner and the body moves that way.
+        let radial = ownerDistance > 0.001 ? angTo(player.x, player.y, p.x, p.y) : (player.angle || 0) + Math.PI;
         if (ownerMoveSpeed > 8 && ownerDistance > followRange.run) radial = Math.atan2(ownerMoveVY, ownerMoveVX) + Math.PI;
-        const personalSpaceRet = Math.max(followRange.stop, PLAYER_R + Math.max(12, (Number(p.r) || 18) * 0.78) + 22);
-        const returnR = Math.max(followRange.settle, personalSpaceRet + 6);
+        const returnR = Math.max(followRange.settle, personalSpace + 8);
         const returnPoint = safePetFollowPoint(p,
           player.x + Math.cos(radial) * returnR,
           player.y + Math.sin(radial) * returnR);
@@ -24086,60 +24115,72 @@ function updateAnimals(dt) {
         let followSpeed = Math.max((Number(p.speed) || 60) * 1.16, ownerMoveSpeed * 1.02 + 8);
         if (ownerDistance >= followRange.dash) followSpeed = Math.max((Number(p.speed) || 60) * 2.75, ownerMoveSpeed * 1.72 + 40);
         else if (ownerDistance >= followRange.run) followSpeed = Math.max((Number(p.speed) || 60) * 1.72, ownerMoveSpeed * 1.20 + 16);
-        else if (ownerDistance < followRange.settle + 45) followSpeed = Math.max(24, (Number(p.speed) || 60) * .72);
-        followSpeed = Math.max(12, followSpeed * stoneMove);
+        else followSpeed = Math.max(30, (Number(p.speed) || 60) * 0.85);
+        followSpeed = Math.max(18, followSpeed * stoneMove);
 
         const sx = p.x, sy = p.y;
         moveOwnedPetSwept(p, followSpeed, dt);
-        const moved = dist(sx, sy, p.x, p.y), expected = Math.max(.001, followSpeed * dt);
-        if (moved < Math.max(.18, expected * .18)) {
+        const moved = dist(sx, sy, p.x, p.y), expected = Math.max(0.001, followSpeed * dt);
+        if (moved < Math.max(0.18, expected * 0.18)) {
           p._followStuckT = (Number(p._followStuckT) || 0) + dt;
-          if (p._followStuckT > .28) petAttackStuckResource(p, player.x, player.y);
-          if (!Number.isFinite(p._followAvoidSide)) p._followAvoidSide = (String(p.id||p.netId||p.type).length & 1) ? 1 : -1;
-          p.angle = targetAngle + p._followAvoidSide * .72;
-          const ax=p.x,ay=p.y;moveOwnedPetSwept(p,followSpeed*.88,dt);
-          if(dist(ax,ay,p.x,p.y)<.16)p._followAvoidSide*=-1;
-        } else p._followStuckT = Math.max(0,(Number(p._followStuckT)||0)-dt*3.2);
+          if (p._followStuckT > 0.28) petAttackStuckResource(p, player.x, player.y);
+          if (!Number.isFinite(p._followAvoidSide)) p._followAvoidSide = (String(p.id || p.netId || p.type).length & 1) ? 1 : -1;
+          p.angle = targetAngle + p._followAvoidSide * 0.72;
+          const ax = p.x, ay = p.y; moveOwnedPetSwept(p, followSpeed * 0.88, dt);
+          if (dist(ax, ay, p.x, p.y) < 0.16) p._followAvoidSide *= -1;
+        } else p._followStuckT = Math.max(0, (Number(p._followStuckT) || 0) - dt * 3.2);
 
-        if (ownerDistance > followRange.dash + 650 || (Number(p._followStuckT)||0) > 1.05) {
+        if (ownerDistance > followRange.dash + 650 || (Number(p._followStuckT) || 0) > 1.05) {
           const rescueA = ownerMoveSpeed > 8 ? Math.atan2(ownerMoveVY, ownerMoveVX) + Math.PI : radial;
           const rescue = safePetFollowPoint(p,
-            player.x + Math.cos(rescueA) * followRange.settle,
-            player.y + Math.sin(rescueA) * followRange.settle);
-          p.x=rescue.x;p.y=rescue.y;p.angle=angTo(p.x,p.y,player.x,player.y);p._followStuckT=0;p._blockingResourceId="";
+            player.x + Math.cos(rescueA) * returnR,
+            player.y + Math.sin(rescueA) * returnR);
+          p.x = rescue.x; p.y = rescue.y; p.angle = angTo(p.x, p.y, player.x, player.y); p._followStuckT = 0; p._blockingResourceId = "";
+        }
+        const dRet = dist(p.x, p.y, player.x, player.y);
+        if (dRet < personalSpace) {
+          const pushA = angTo(player.x, player.y, p.x, p.y);
+          p.x = player.x + Math.cos(pushA) * personalSpace;
+          p.y = player.y + Math.sin(pushA) * personalSpace;
         }
       } else {
-        // Near-owner roam: always keep moving. Never freeze when close.
-        // Personal space is enforced so they don't run into the player.
-        const personalSpace = Math.max(followRange.stop, PLAYER_R + Math.max(12, (Number(p.r) || 18) * 0.78) + 22);
-        const tooClose = ownerDistance < personalSpace;
+        // Close enough: always wander. Never freeze. Head faces wander direction.
+        const minRing = personalSpace + 12;
+        const maxRing = Math.max(minRing + 48, followRange.wanderMax);
         p._roamTargetT = (Number(p._roamTargetT) || 0) - dt;
-        const targetBad = !Number.isFinite(p._roamTargetX) || !Number.isFinite(p._roamTargetY) ||
-          dist(p._roamTargetX, p._roamTargetY, player.x, player.y) > followRange.wanderMax + 24 ||
-          dist(p._roamTargetX, p._roamTargetY, player.x, player.y) < personalSpace * 0.9;
-        const reached = !targetBad && dist(p.x, p.y, p._roamTargetX, p._roamTargetY) < Math.max(15, (p.r || 18) * 0.65);
+        let targetBad = !Number.isFinite(p._roamTargetX) || !Number.isFinite(p._roamTargetY);
+        if (!targetBad) {
+          const tDist = dist(p._roamTargetX, p._roamTargetY, player.x, player.y);
+          if (tDist < minRing || tDist > maxRing + 28) targetBad = true;
+        }
+        const reached = !targetBad && dist(p.x, p.y, p._roamTargetX, p._roamTargetY) < Math.max(14, (p.r || 18) * 0.55);
+        const tooClose = ownerDistance < personalSpace;
         if (tooClose || targetBad || reached || p._roamTargetT <= 0) {
-          let a = rand(0, TAU), r = rand(personalSpace + 18, Math.max(personalSpace + 36, followRange.wanderMax * 0.94));
+          let a = rand(0, TAU), r = rand(minRing, maxRing * 0.96);
           if (tooClose) {
-            a = angTo(player.x, player.y, p.x, p.y) + rand(-0.7, 0.7);
-            r = Math.max(personalSpace + 28, followRange.settle * 0.9);
+            a = angTo(player.x, player.y, p.x, p.y) + rand(-0.75, 0.75);
+            r = rand(minRing + 10, Math.min(maxRing, minRing + 70));
           }
           const pt = safePetFollowPoint(p, player.x + Math.cos(a) * r, player.y + Math.sin(a) * r);
-          p._roamTargetX = pt.x; p._roamTargetY = pt.y; p._roamTargetT = rand(0.75, 1.9);
+          let rd = dist(pt.x, pt.y, player.x, player.y);
+          if (rd < minRing) {
+            const aa = angTo(player.x, player.y, pt.x, pt.y) || a;
+            pt.x = player.x + Math.cos(aa) * minRing;
+            pt.y = player.y + Math.sin(aa) * minRing;
+          }
+          p._roamTargetX = pt.x; p._roamTargetY = pt.y; p._roamTargetT = rand(0.7, 1.8);
         }
         const a = angTo(p.x, p.y, p._roamTargetX, p._roamTargetY);
-        smoothTurn(p, a, dt, 3.6);
-        // Visible idle roam — never zero, never a crawl that looks stopped.
-        const roamSpeed = Math.max(28, (Number(p.speed) || 60) * petStoneFruitMoveMul(p) * 0.58);
+        smoothTurn(p, a, dt, 4.0);
+        const roamSpeed = Math.max(30, (Number(p.speed) || 60) * petStoneFruitMoveMul(p) * 0.62);
         const sx = p.x, sy = p.y;
         moveOwnedPetSwept(p, roamSpeed, dt);
-        // Soft personal-space push: stop before running into the player.
         const dNow = dist(p.x, p.y, player.x, player.y);
         if (dNow < personalSpace) {
           const pushA = angTo(player.x, player.y, p.x, p.y);
           p.x = player.x + Math.cos(pushA) * personalSpace;
           p.y = player.y + Math.sin(pushA) * personalSpace;
-          p._roamTargetT = 0; // re-pick outward point next tick
+          p._roamTargetT = 0;
         }
         const moved = dist(sx, sy, p.x, p.y);
         if (moved < Math.max(0.14, roamSpeed * dt * 0.16)) {
@@ -24147,9 +24188,9 @@ function updateAnimals(dt) {
           p._roamTargetT = 0;
           if (!Number.isFinite(p._followAvoidSide)) p._followAvoidSide = (String(p.id || p.netId || p.type).length & 1) ? 1 : -1;
           p._followAvoidSide *= -1;
-          p.angle = a + p._followAvoidSide * 0.9;
+          p.angle = a + p._followAvoidSide * 0.95;
           moveOwnedPetSwept(p, roamSpeed * 0.95, dt);
-          if (p._roamStuckT > 0.55) { p._roamTargetT = 0; p._roamStuckT = 0; }
+          if (p._roamStuckT > 0.5) { p._roamTargetT = 0; p._roamStuckT = 0; }
         } else p._roamStuckT = Math.max(0, (Number(p._roamStuckT) || 0) - dt * 3);
       }
 

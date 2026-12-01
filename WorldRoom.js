@@ -5617,9 +5617,9 @@ export class WorldRoom extends Room {
         //  - far away → run back toward a safe ring around the owner (never through them)
         //  - near owner → keep wandering around them (never freeze / idle-stop)
         const personalSpace=Math.max(followRange.stop, PLAYER_R+Math.max(12,(Number(p.r)||18)*.78)+22);
-        if(!fs.returning&&ownerDistance>followRange.start)fs.returning=true;
-        // Finish the return when we reach the settle ring — then immediately roam.
-        if(fs.returning&&ownerDistance<=Math.max(followRange.settle,personalSpace+8)){
+        if(!fs.returning&&ownerDistance>followRange.start){fs.returning=true;fs.roamT=0;fs.roamX=null;fs.roamY=null;}
+        // Inside wander leash → stop chasing and roam (no freeze gap).
+        if(fs.returning&&ownerDistance<=followRange.wanderMax){
           fs.returning=false;fs.stuckT=0;fs.roamT=0;fs.roamX=null;fs.roamY=null;
         }
 
