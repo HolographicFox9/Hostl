@@ -1,6 +1,6 @@
 {
   "name": "hostl-full-multiplayer-server",
-  "version": "0.17.0",
+  "version": "0.16.87",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,6 @@
     "@colyseus/schema": "^3.0.0",
     "@colyseus/ws-transport": "^0.16.0",
     "express": "^4.21.0",
-    "firebase-admin": "^12.7.0",
     "google-auth-library": "^10.3.0"
   }
 }

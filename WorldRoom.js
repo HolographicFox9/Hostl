@@ -476,7 +476,7 @@ const PET_TYPES = {
   fox:    { baseSpeed: 92, friendly: true,  flee: false, sizeMul: 1.08, color: "#e07a40", abilityCd: 13, elem: "Lightning", coats:["#e07a40","#d4652a","#f09550","#c85820"] },
   wolf:   { baseSpeed: 88, friendly: false, flee: false, sizeMul: 1.35, color: "#7a8a9a", abilityCd: 15, elem: "Ice", coats:["#7a8a9a","#9aa8b5","#5a6a7a","#b0bcc8","#4a5560"] },
   bear:   { baseSpeed: 48, friendly: false, flee: false, sizeMul: 1.55, color: "#8a6040", abilityCd: 17, elem: "Water", coats:["#8a6040","#6b4423","#a07850","#5c3a1e","#c4a882"] },
-  rhino:{ name:"Rhino", emoji:"🦏", elem:"Stone", color:"#6a6560", abilityCd:16, desc:"Stone charge", baseSpeed:52, friendly:false, sizeMul:1.62, flee:false, style:"charge", coats:["#6a6560","#57514f","#8c847e"] },
+  rhino:{ name:"Rhino", emoji:"🦏", elem:"Stone", color:"#6a6560", abilityCd:16, desc:"Stone charge", baseSpeed:42, friendly:false, sizeMul:1.62, flee:false, style:"charge", coats:["#6a6560","#57514f","#8c847e"] },
   rabbit: { baseSpeed: 108, friendly: true,  flee: true,  sizeMul: 0.85, color: "#e8e0d4", abilityCd: 11, elem: "Plant", coats:["#e8e0d4","#f5f0e8","#d4c8b8","#c9b8a0","#fff8f0"] },
   owl:    { baseSpeed: 70, friendly: true,  flee: true,  sizeMul: 1.05, color: "#c4a882", abilityCd: 13, elem: "Wind", coats:["#c4a882","#a89070","#e8d5b7","#8b7355"] },
   snake:  { baseSpeed: 68, friendly: false, flee: false, sizeMul: 1.10, color: "#5cb85c", abilityCd: 14, elem: "Poison", coats:["#5cb85c","#3a8a40","#7ec850","#2d6a30"] },
@@ -905,20 +905,7 @@ function preciseWeaponShape(p,poseKey,angle,attackT){
 }
 function precisePointSegmentDistance(px,py,ax,ay,bx,by){const vx=bx-ax,vy=by-ay,wx=px-ax,wy=py-ay,d=vx*vx+vy*vy,t=d>1e-8?clamp((wx*vx+wy*vy)/d,0,1):0,qx=ax+vx*t,qy=ay+vy*t;return Math.hypot(px-qx,py-qy);}
 function preciseShapeTouchesCircle(shape,x,y,r=0){if(!shape)return false;for(const c of shape.circles||[])if(dist(c.x,c.y,x,y)<=Math.max(0,r)+(c.r||0))return true;for(const s of shape.segments||[])if(precisePointSegmentDistance(x,y,s.ax,s.ay,s.bx,s.by)<=Math.max(0,r)+(s.r||0))return true;return false;}
-function preciseShapeTouchesAnimal(shape,a){
-  if(!shape||!a)return false;
-  // Polygon body+head first
-  for(const c of shape.circles||[])if(animalPolyTouchesCircle(a,c.x,c.y,c.r||0))return true;
-  for(const s of shape.segments||[]){
-    const len=Math.hypot(s.bx-s.ax,s.by-s.ay)||1,steps=Math.max(1,Math.ceil(len/5));
-    for(let i=0;i<=steps;i++){
-      const t=i/steps,x=s.ax+(s.bx-s.ax)*t,y=s.ay+(s.by-s.ay)*t;
-      if(animalPolyTouchesCircle(a,x,y,s.r||0))return true;
-    }
-  }
-  for(const h of animalTargetDamageCircles({kind:"animal"},a))if(preciseShapeTouchesCircle(shape,h.x,h.y,h.r))return true;
-  return false;
-}
+function preciseShapeTouchesAnimal(shape,a){for(const h of animalTargetDamageCircles({kind:"animal"},a))if(preciseShapeTouchesCircle(shape,h.x,h.y,h.r))return true;return false;}
 function preciseShapeTouchesResource(shape,r){
   if(!shape||!r)return false;
   if(r.type==="rock"){
@@ -1006,24 +993,18 @@ function animalSleepCollisionScale(a){
 function animalWeight(aOrType,stageMaybe=null){
   const type=typeof aOrType==="string"?aOrType:(aOrType?.type||"dog");
   const stage=stageMaybe||(typeof aOrType==="object"?aOrType?.stage:null)||"adult";
-  // Stage bulk: Super Boss / Big Momma are always massive for push purposes.
-  const stageMass={baby:.85,adult:1.40,boss:2.35,superboss:6.20,bigmomma:9.50}[stage]||1.40;
-  // Species density — bear/boar heavy even as babies; rabbit/cat/owl light.
-  const speciesMass={
-    rabbit:.42,cat:.52,fox:.70,dragon:.78,dog:.88,owl:.50,deer:.95,snake:.62,
-    wolf:1.22,boar:2.15,saber:1.30,clouded:1.18,bear:2.45,seal:1.20,fennec:.48,
-    queenbee:.38,workerbee:.32,dronebee:.34
-  }[type]||1;
+  const stageMass={baby:.78,adult:1.35,boss:2.10,superboss:3.25,bigmomma:5.10}[stage]||1.35;
+  const speciesMass={rabbit:.58,cat:.72,fox:.82,dragon:.88,dog:1,owl:.72,deer:1.05,snake:.78,wolf:1.28,boar:1.42,saber:1.38,clouded:1.30,bear:1.75}[type]||1;
   const d=uploadedAnimalVisibleDimensions(type,stage);
   let sizeMass=1;
   if(d){
     const area=Math.max(1,d.w*d.h);
-    sizeMass=Math.max(.75,Math.min(1.55,Math.sqrt(area/4200)));
+    sizeMass=Math.max(.82,Math.min(1.42,Math.sqrt(area/4200)));
   }else{
     const r=animalRadius(type,stage);
-    sizeMass=Math.max(.8,Math.min(1.5,r/34));
+    sizeMass=Math.max(.85,Math.min(1.4,r/34));
   }
-  let result=Math.max(.28,stageMass*speciesMass*sizeMass);
+  let result=Math.max(.35,stageMass*speciesMass*sizeMass);
   if(typeof aOrType==="object"&&aOrType&&"upWeight" in aOrType)result*=petUpgradeMultiplier(aOrType,"weight");
   return result;
 }
@@ -1057,6 +1038,7 @@ function animalHitboxFit(type,stage){
     rabbit:{len:1.02,body:1.00,head:1.08},
     snake:{len:.84,body:.74,head:.82},
     boar:{len:1.03,body:1.04,head:1.06},
+    rhino:{len:1.08,body:1.12,head:1.10},
     saber:{len:.88,body:.88,head:.90},
     clouded:{len:.92,body:.90,head:.93},
     deer:{len:.82,body:.74,head:.78},
@@ -1146,6 +1128,9 @@ const ANIMAL_SILHOUETTE_CFG = Object.freeze({
   bear:[[-.37,.145],[-.24,.215],[-.07,.275],[.11,.285],[.29,.225],[.41,.155],[.55,.145],[.66,.130]],
   deer:[[-.40,.075],[-.26,.115],[-.09,.155],[.10,.165],[.28,.125],[.41,.085],[.55,.090],[.66,.085]],
   boar:[[-.38,.135],[-.24,.205],[-.07,.255],[.11,.265],[.29,.210],[.41,.145],[.55,.135],[.66,.120]],
+  // Rhino: broad torso with a distinct forward head/snout section. The last
+  // two samples belong to the head; tail is excluded from both polygons.
+  rhino:[[-.43,.125],[-.29,.205],[-.12,.275],[.08,.295],[.27,.255],[.40,.205],[.53,.155],[.68,.125]],
   saber:[[-.40,.105],[-.27,.160],[-.10,.210],[.09,.220],[.28,.170],[.41,.115],[.55,.110],[.67,.100]],
   clouded:[[-.40,.095],[-.27,.150],[-.10,.200],[.09,.210],[.28,.160],[.41,.105],[.55,.100],[.66,.095]],
   fennec:[[-.40,.080],[-.26,.125],[-.08,.165],[.10,.175],[.27,.135],[.40,.090],[.54,.095],[.65,.090]]
@@ -1266,6 +1251,63 @@ function animalBodyPolygon(a){
   ];
   return left.concat(headCap, right.reverse(), rearCap);
 }
+// Every animal has independent physical BODY and HEAD polygons. The split is
+// made along the animal's facing axis between the torso samples and the two
+// explicit head samples. The attack zone remains animalFaceGeometry() and is
+// deliberately not used as a physical collider.
+function clipAnimalPolygonForward(poly, ax, ay, ca, sa, split, keepFront){
+  if(!poly||poly.length<3)return[];
+  const value=p=>(p[0]-ax)*ca+(p[1]-ay)*sa;
+  const inside=p=>keepFront?value(p)>=split:value(p)<=split;
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+    const cur=poly[i],prev=poly[(i+poly.length-1)%poly.length];
+    const ic=inside(cur),ip=inside(prev);
+    if(ic!==ip){
+      const vc=value(cur),vp=value(prev),den=vc-vp;
+      const t=Math.abs(den)<1e-8?0:(split-vp)/den;
+      out.push([prev[0]+(cur[0]-prev[0])*t,prev[1]+(cur[1]-prev[1])*t]);
+    }
+    if(ic)out.push(cur);
+  }
+  return out.length>=3?out:[];
+}
+function animalBodyHeadPolygons(a){
+  const whole=animalBodyPolygon(a); if(!whole||whole.length<3)return{body:[],head:[]};
+  const ax=Number(a.x)||0,ay=Number(a.y)||0,ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
+  let split;
+  if(a.type==="snake") split=Math.max(2,(Number(a.r)||18)*.22);
+  else if(["queenbee","workerbee","dronebee"].includes(a.type)) split=(Number(a.r)||14)*.22;
+  else {
+    const samples=animalBodyLocalSamples(a),d=uploadedAnimalVisibleDimensions(a.type,a.stage);
+    if(samples&&samples.length>=4&&d){
+      const back=samples[samples.length-3][0],front=samples[samples.length-2][0];
+      split=d.w*((back+front)*.5)*animalSleepCollisionScale(a).len*animalHitboxFit(a.type,String(a.stage||"adult")).len*.78;
+    } else split=(Number(a.r)||18)*.24;
+  }
+  return{
+    body:clipAnimalPolygonForward(whole,ax,ay,ca,sa,split,false),
+    head:clipAnimalPolygonForward(whole,ax,ay,ca,sa,split,true)
+  };
+}
+function animalPolygonCollisionSamples(poly){
+  if(!poly||poly.length<3)return[];
+  const out=[];
+  // Sample every edge midpoint and vertex; radius is local to that edge so
+  // the collision samples trace the polygon instead of becoming a large circle.
+  for(let i=0;i<poly.length;i++){
+    const p=poly[i],q=poly[(i+1)%poly.length],prev=poly[(i+poly.length-1)%poly.length];
+    const edge=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    const prevEdge=Math.hypot(p[0]-prev[0],p[1]-prev[1]);
+    out.push({x:p[0],y:p[1],r:Math.max(2,Math.min(7,Math.min(edge,prevEdge)*.20))});
+    out.push({x:(p[0]+q[0])*.5,y:(p[1]+q[1])*.5,r:Math.max(2,Math.min(7,edge*.24))});
+  }
+  // Interior support points prevent gaps across broad torsos and heads.
+  const cx=poly.reduce((v,p)=>v+p[0],0)/poly.length,cy=poly.reduce((v,p)=>v+p[1],0)/poly.length;
+  out.push({x:cx,y:cy,r:3});
+  return out;
+}
+function animalPhysicalPartPolygons(a){return animalBodyHeadPolygons(a);}
 function circleAnimalPolyPenetration(cx,cy,cr,a){
   const poly=animalBodyPolygon(a);
   if(!poly||poly.length<3)return null;
@@ -1347,35 +1389,23 @@ function animalPolyPolyPenetration(polyA,polyB){
   return best;
 }
 function animalPhysicalCirclesBase(a){
-  // Legacy helper for systems that still iterate samples. Built ONLY from the
-  // body polygon outline (tiny edge pads) — never independent circle bodies.
+  // Physical blocking is the union of two independently shaped polygons:
+  // torso/body and head. The snout attack zone is never included here.
   if(!a)return[];
-  const poly=animalBodyPolygon(a);
-  if(!poly||poly.length<3)return[];
-  const out=[];
-  for(let i=0;i<poly.length;i++){
-    const p=poly[i], q=poly[(i+1)%poly.length];
-    const edge=Math.hypot(q[0]-p[0],q[1]-p[1])||1;
-    out.push({x:(p[0]+q[0])*.5,y:(p[1]+q[1])*.5,r:Math.max(2.2,Math.min(7,edge*.28))});
-  }
-  return out;
+  const parts=animalPhysicalPartPolygons(a);
+  return animalPolygonCollisionSamples(parts.body).concat(animalPolygonCollisionSamples(parts.head));
 }
 function animalPhysicalCircles(a){
+  // Already includes the copied visible torso+head hitboxes; do not add any extra hidden head hitbox.
   return animalPhysicalCirclesBase(a).map(h=>({...h}));
 }
 function animalMeleeTouch(a,px,py,range,angle,maxFacing=1.05){
-  // Prefer true polygon contact, then fall back to samples.
-  if(animalPolyTouchesCircle(a,px,py,range)){
-    // Still require facing so rear hits feel fair
-    if(facing(px,py,angle,a.x,a.y,maxFacing+0.15))return true;
-  }
   for(const h of animalTargetDamageCircles({kind:"animal"},a)){
     if(dist(px,py,h.x,h.y)<range+h.r&&facing(px,py,angle,h.x,h.y,maxFacing))return true;
   }
   return false;
 }
 function animalProjectileTouch(a,x,y,radius=0){
-  if(animalPolyTouchesCircle(a,x,y,radius))return true;
   for(const h of animalTargetDamageCircles({kind:"animal"},a))if(dist(x,y,h.x,h.y)<radius+h.r)return true;
   return false;
 }
@@ -1432,28 +1462,17 @@ function animalVisibleHeadGeometries(a){
 }
 function animalSolidHeadGeometries(a){return animalVisibleHeadGeometries(a);}
 function animalFaceGeometry(a){
-  // Bite zone sits just in front of the head. Large stages need a generous zone
-  // so chase attacks still connect. Snakes are special: entity pos IS the head.
+  // ATTACK HITBOX ONLY: a separate snout contact zone. It is not a body or
+  // head collision polygon and must never be used for physical blocking.
   const heads=animalVisibleHeadBaseGeometries(a),ang=Number(a?.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
-  const stage=String(a?.stage||"adult");
-  const stageMul={baby:1,adult:1.1,boss:1.25,superboss:1.45,bigmomma:1.7}[stage]||1.1;
-  const isSnake=a?.type==="snake";
-  const snakeMul=isSnake?1.35:1;
-  if(isSnake){
-    const r=Math.max(4,Number(a?.r)||18);
-    const attackR=Math.max(5.5, r*0.34*stageMul*snakeMul);
-    // Centered on the head with a small forward bite reach.
-    return{x:(Number(a?.x)||0)+ca*(attackR*0.35+4),y:(Number(a?.y)||0)+sa*(attackR*0.35+4),r:attackR};
-  }
   if(heads.length){
     const ax=Number(a?.x)||0,ay=Number(a?.y)||0;let front=heads[0],frontEdge=-Infinity;
     for(const h of heads){const along=(h.x-ax)*ca+(h.y-ay)*sa+h.r;if(along>frontEdge){frontEdge=along;front=h;}}
-    const attackR=Math.max(5.5, front.r*0.72*stageMul*snakeMul);
-    const forward=front.r*0.35+attackR*0.55;
+    const attackR=Math.max(2.2,front.r*.34),forward=front.r+attackR*.72;
     return{x:front.x+ca*forward,y:front.y+sa*forward,r:attackR};
   }
   const r=Math.max(4,Number(a?.r)||18);
-  return{x:(Number(a?.x)||0)+ca*r*1.15,y:(Number(a?.y)||0)+sa*r*1.15,r:Math.max(5.5,r*.28*stageMul*snakeMul)};
+  return{x:(Number(a?.x)||0)+ca*r*1.28,y:(Number(a?.y)||0)+sa*r*1.28,r:Math.max(2.2,r*.14)};
 }
 function animalSolidHeadGeometry(a){const hs=animalSolidHeadGeometries(a);if(!hs.length)return null;return hs.reduce((best,h)=>!best||h.r>best.r?h:best,null);}
 function animalTargetDamageCircles(ref,target){
@@ -2102,15 +2121,7 @@ export class WorldRoom extends Room {
         else if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(!c||c.opened)continue;const h=chestHit(c);pushCreatureFrom(h.x,h.y,h.r);}
       }
       // Creature-vs-wall collision uses the canonical torso+head copied circles as other solids.
-      for(const[wid,w]of this.state.walls){
-        if(String(w.kind||"")==="stoneSpike"){
-          // Owner's pets pass through their own seal/dog spike prisons.
-          if(obj.ownerId&&String(obj.ownerId)===String(w.ownerId||""))continue;
-          if(w.sourcePetId){
-            const src=this.state.pets.get(String(w.sourcePetId));
-            if(src&&src===obj)continue;
-          }
-        }
+      for(const[,w]of this.state.walls){
         let best=null,bestOverlap=0;
         for(const h of animalPhysicalCircles(obj)){const d=dist(h.x,h.y,w.x,w.y),overlap=h.r+w.r-d;if(overlap>bestOverlap){bestOverlap=overlap;best={h,d,overlap};}}
         if(best&&best.overlap>0){const a=best.d>.1?angTo(w.x,w.y,best.h.x,best.h.y):(Number(obj.angle)||0)+Math.PI;obj.x+=Math.cos(a)*best.overlap;obj.y+=Math.sin(a)*best.overlap;}
@@ -2138,14 +2149,7 @@ export class WorldRoom extends Room {
         }else if(solid.kind==="gold"){const g=this.state.gold.get(solid.id);if(!g||(!g.infinite&&g.goldLeft<=0))continue;const h=goldHit(g),d=dist(obj.x,obj.y,h.x,h.y),min=h.r+PLAYER_R;if(d<min&&d>.01){const a=angTo(h.x,h.y,obj.x,obj.y);obj.x=h.x+Math.cos(a)*min;obj.y=h.y+Math.sin(a)*min;}}
         else if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(!c||c.opened)continue;const h=chestHit(c),d=dist(obj.x,obj.y,h.x,h.y),min=h.r+PLAYER_R*.9;if(d<min&&d>.01){const a=angTo(h.x,h.y,obj.x,obj.y);obj.x=h.x+Math.cos(a)*min;obj.y=h.y+Math.sin(a)*min;}}
       }
-      for(const[,w]of this.state.walls){
-        if(String(w.kind||"")==="stoneSpike"&&w.ownerId){
-          let isOwner=false;
-          for(const[pid,pl]of this.state.players){if(pl===obj&&String(pid)===String(w.ownerId)){isOwner=true;break;}}
-          if(isOwner)continue;
-        }
-        const d=dist(obj.x,obj.y,w.x,w.y),min=PLAYER_R+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}
-      }
+      for(const[,w]of this.state.walls){const d=dist(obj.x,obj.y,w.x,w.y),min=PLAYER_R+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}}
       for(const[,t]of this.state.towers){if(!t||t.hp<=0)continue;const tr=towerSolidRadius(t),d=dist(obj.x,obj.y,t.x,t.y),min=PLAYER_R+tr;if(d<min){const a=d>.01?angTo(t.x,t.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=t.x+Math.cos(a)*min;obj.y=t.y+Math.sin(a)*min;}}
       obj.x=clamp(obj.x,PLAYER_R,WORLD_W-PLAYER_R);obj.y=clamp(obj.y,PLAYER_R,WORLD_H-PLAYER_R);return;
     }
@@ -3664,7 +3668,19 @@ export class WorldRoom extends Room {
   updateActivePetAbilities(dt){
     const now=this.state.worldTime,next=[];
     for(const fx of this.activePetAbilities){fx.time-=dt;const p=this.state.pets.get(fx.petId);if(!p||p.dead||fx.time<=0)continue;
-      if(fx.type==="fennecOrbit"){
+      if(fx.type==="rhinoCharge"){
+        const a=Number(fx.angle)||0,spd=Number(fx.speed)||180;
+        p.x=clamp(p.x+Math.cos(a)*spd*dt,20,WORLD_W-20);p.y=clamp(p.y+Math.sin(a)*spd*dt,20,WORLD_H-20);p.angle=a;
+        fx.spikeTravel=(Number(fx.spikeTravel)||0)+spd*dt;
+        if(fx.spikeTravel>=Math.max(24,(p.r||20)*1.0)){
+          fx.spikeTravel=0;const sr=Math.max(10,(p.r||20)*.42);
+          this.addWall(p.x-Math.cos(a)*(p.r||18),p.y-Math.sin(a)*(p.r||18),sr,-1,fx.ownerId,{hp:26,kind:"stoneSpike",spiked:true,spikeDmg:fx.spikeDamage||3,sourcePetId:fx.petId,mineableStone:true,softMine:true,stoneYield:Math.round(8+(Number(p.level)||1)*2)});
+        }
+        if(now>=(Number(fx.nextHit)||0)){
+          for(const h of this.abilityTargetsAround(fx.ownerId,p.x+Math.cos(a)*(p.r||18),p.y+Math.sin(a)*(p.r||18),Math.max(18,(p.r||18)*.8))) this.petAbilityDamage(h.ref,fx.ramDamage||5,fx.ownerId,fx.petId);
+          fx.nextHit=now+.35;
+        }
+      }else if(fx.type==="fennecOrbit"){
         if(!fx.hits)fx.hits=new Map();const orbit=Math.max(p.r+24,fx.orbitR||46),phase=(fx.phase=(fx.phase||0)+dt*6.5);
         for(let i=0;i<3;i++){const a=phase+i*TAU/3,bx=p.x+Math.cos(a)*orbit,by=p.y+Math.sin(a)*orbit;for(const h of this.abilityTargetsAround(fx.ownerId,bx,by,15)){const key=`${i}:${h.ref.kind}:${h.ref.id}`,n=fx.hits.get(key)||0;if(now<n)continue;fx.hits.set(key,now+.75);this.petAbilityDamage(h.ref,fx.damage,fx.ownerId,fx.petId);}}
       }else if(fx.type==="hyenaFireField"){
@@ -3681,7 +3697,19 @@ export class WorldRoom extends Room {
   updateActiveWildAbilities(dt){
     const now=this.state.worldTime,next=[];
     for(const fx of this.activeWildAbilities){fx.time-=dt;const a=this.state.animals.get(fx.animalId);if(!a||a.dead||a.hp<=0||fx.time<=0)continue;
-      if(fx.type==="fennecOrbit"){
+      if(fx.type==="rhinoCharge"){
+        const a=Number(fx.angle)||0,spd=Number(fx.speed)||180;
+        p.x=clamp(p.x+Math.cos(a)*spd*dt,20,WORLD_W-20);p.y=clamp(p.y+Math.sin(a)*spd*dt,20,WORLD_H-20);p.angle=a;
+        fx.spikeTravel=(Number(fx.spikeTravel)||0)+spd*dt;
+        if(fx.spikeTravel>=Math.max(24,(p.r||20)*1.0)){
+          fx.spikeTravel=0;const sr=Math.max(10,(p.r||20)*.42);
+          this.addWall(p.x-Math.cos(a)*(p.r||18),p.y-Math.sin(a)*(p.r||18),sr,-1,fx.ownerId,{hp:26,kind:"stoneSpike",spiked:true,spikeDmg:fx.spikeDamage||3,sourcePetId:fx.petId,mineableStone:true,softMine:true,stoneYield:Math.round(8+(Number(p.level)||1)*2)});
+        }
+        if(now>=(Number(fx.nextHit)||0)){
+          for(const h of this.abilityTargetsAround(fx.ownerId,p.x+Math.cos(a)*(p.r||18),p.y+Math.sin(a)*(p.r||18),Math.max(18,(p.r||18)*.8))) this.petAbilityDamage(h.ref,fx.ramDamage||5,fx.ownerId,fx.petId);
+          fx.nextHit=now+.35;
+        }
+      }else if(fx.type==="fennecOrbit"){
         if(!fx.hits)fx.hits=new Map();const orbit=Math.max((a.r||18)+24,fx.orbitR||46),phase=(fx.phase=(fx.phase||0)+dt*6.5);
         for(let i=0;i<3;i++){const q=phase+i*TAU/3,bx=a.x+Math.cos(q)*orbit,by=a.y+Math.sin(q)*orbit;for(const h of this.wildAbilityTargetsAround(bx,by,15)){const key=`${i}:${h.ref.kind}:${h.ref.id}`,n=fx.hits.get(key)||0;if(now<n)continue;fx.hits.set(key,now+.75);this.damageTarget(h.ref,fx.damage,"animal",fx.animalId);}}
       }else if(fx.type==="hyenaFireField"){
@@ -3744,6 +3772,13 @@ export class WorldRoom extends Room {
     }else if(p.type==="tapir"){const dmg=stats.damage||17;for(let i=1;i<=3;i++){const x=p.x+Math.cos(angle)*i*42,y=p.y+Math.sin(angle)*i*42;this.petAbilityArea(ownerId,id,p,x,y,petAbilityRangeFor(p,45,1),dmg*.38,{knock:12});}sendFx("earthRingBurst",{range:140,life:.8});
     }else if(p.type==="capybara"){const range=petAbilityRangeFor(p,130,2.2),dmg=stats.damage||14;this.petAbilityArea(ownerId,id,p,p.x,p.y,range,dmg*.35,{knock:22});this.healPetTeam(ownerId,dmg*.8);sendFx("whirlpool",{range,life:1});
     }else if(p.type==="anaconda"){const t=this.petAbilityTarget(ownerId,id,p,150),dmg=stats.damage||20;if(t){this.petAbilityDamage(t.ref,dmg,ownerId,id);this.applyAbilitySlowWeak(t.ref,3.5,.28,.88);}sendFx("earthRingBurst",{range:45,life:.7});
+    }else if(p.type==="rhino"){
+      const stage=uploadedAnimalStageKey(p.stage),stageMul={baby:.7,adult:1,boss:1.35,superboss:1.8,bigmomma:2.5}[stage]||1;
+      const duration=({baby:3,adult:5,boss:7,superboss:9,bigmomma:11}[stage]||5);
+      const chargeAngle=Number.isFinite(p.angle)?p.angle:angle;
+      this.activePetAbilities=this.activePetAbilities.filter(f=>!(f.type==="rhinoCharge"&&f.petId===id));
+      this.activePetAbilities.push({type:"rhinoCharge",petId:id,ownerId,time:duration,angle:chargeAngle,speed:Math.max(145,(Number(p.speed)||42)*(3.15+stageMul*.22)),ramDamage:Math.max(3,4.2*stageMul),spikeDamage:Math.max(2,2.4*stageMul),spikeTravel:0,nextHit:0});
+      sendFx("earthRingBurst",{angle:chargeAngle,range:Math.max(45,(p.r||20)*1.5),life:.7});
     }else if(elem==="Stone"){
       const ws=dogWallStats(p.stage,p.level||1),wallR=27,wallDist=Math.max(48,(p.r||18)*.72+wallR+8),wx=p.x+Math.cos(angle)*wallDist,wy=p.y+Math.sin(angle)*wallDist;this.addWall(wx,wy,wallR,-1,ownerId,{hp:ws.hp,kind:"stoneSpike",spiked:true,spikeDmg:ws.spikeDmg,sourcePetId:id});this.bounceAnimalsFromNewDogWall(wx,wy,wallR,id,"");sendFx("stone",{targetX:wx,targetY:wy,life:.8});
     }else if(elem==="Sound"){
@@ -3824,9 +3859,11 @@ export class WorldRoom extends Room {
       if(d>=radius||d<0.05)continue;
       const ang=angTo(ax,ay,p.x,p.y);
       const falloff=0.50+0.50*(1-d/radius);
-      p.x=clamp(p.x+Math.cos(ang)*force*falloff, 16, WORLD_W-16);
-      p.y=clamp(p.y+Math.sin(ang)*force*falloff, 16, WORLD_H-16);
-      this.resolveStatic?.(p, PLAYER_R||14);
+      // Apply authoritative slide velocity instead of a one-frame positional
+      // shove. The client also predicts this slide for smooth local rendering.
+      p._wakeSlideVx=(Number(p._wakeSlideVx)||0)+Math.cos(ang)*slideSpeed*falloff;
+      p._wakeSlideVy=(Number(p._wakeSlideVy)||0)+Math.sin(ang)*slideSpeed*falloff;
+      p._wakeSlideUntil=this.state.worldTime+0.85;
       const c=this.clientById(pid);
       if(c){
         c.send("wakeShockwave",{x:ax,y:ay,r:radius,stage,life:1.0});
@@ -4921,32 +4958,24 @@ export class WorldRoom extends Room {
       if(!obj||obj.dead)return;
       // A ridden mount is already the player's collision body.
       if(player.ridingPetId&&isPet&&player.ridingPetId===objId)return;
-      // Player (circle) vs animal body+head polygon.
-      const polyHit=circleAnimalPolyPenetration(player.x,player.y,PLAYER_R*.82,obj);
-      if(!polyHit||polyHit.overlap<=0)return;
-      const hit={overlap:polyHit.overlap,d:polyHit.distance,nx:polyHit.nx,ny:polyHit.ny};
+      let hit=null,bestOverlap=0;
+      for(const h of animalPhysicalCircles(obj)){
+        const d=dist(player.x,player.y,h.x,h.y),overlap=PLAYER_R*.82+h.r-d;
+        if(overlap>bestOverlap){bestOverlap=overlap;hit={h,d,overlap};}
+      }
+      if(!hit||hit.overlap<=0)return;
 
       let mx=player.moveX||0,my=player.moveY||0,ml=Math.hypot(mx,my);
       if(ml>.05){mx/=ml;my/=ml;}else{mx=0;my=0;}
-      let nx=hit.nx,ny=hit.ny;
-      if(!Number.isFinite(nx)||!Number.isFinite(ny)||(nx*nx+ny*ny)<1e-8){
-        if(ml>.05){nx=mx;ny=my;}else{const a=Number(player.angle)||0;nx=Math.cos(a);ny=Math.sin(a);}
-      }
-      // Push player outward from the animal body.
-      if(polyHit.inside){/* nx,ny already point out */}
+      let nx,ny;if(hit.d>.10){nx=(player.x-hit.h.x)/hit.d;ny=(player.y-hit.h.y)/hit.d;}else if(ml>.05){nx=mx;ny=my;}else{const a=Number(player.angle)||0;nx=Math.cos(a);ny=Math.sin(a);}
       const movingInto=ml>.05&&(mx*(-nx)+my*(-ny))>.02;
       const correction=Math.min(hit.overlap+.45,8.5+Math.sqrt(Math.max(0,hit.overlap))*.55);
 
       const mobility=animalPushMobility(obj);
-      // mobility high → animal slides away easily; low → player bounces off.
-      let animalShare=Math.max(.05,Math.min(.88,.08+mobility*.90));
-      const stage=String(obj.stage||"adult");
-      if(stage==="superboss")animalShare=Math.min(animalShare,0.10);
-      if(stage==="bigmomma")animalShare=Math.min(animalShare,0.07);
-      if(["bear","boar"].includes(obj.type))animalShare=Math.min(animalShare, stage==="baby"?0.28:0.18);
+      let animalShare=Math.max(.24,Math.min(.80,.24+mobility*.64));
       const ownPet=isPet&&obj.ownerId===playerId;
       if(ownPet)animalShare=Math.max(.90,animalShare);
-      if(movingInto&&animalShare>0.15)animalShare=Math.min(.92,animalShare+.06);
+      if(movingInto)animalShare=Math.min(.94,animalShare+.08);
       const playerShare=1-animalShare;
 
       const oldPX=player.x,oldPY=player.y;
@@ -5132,18 +5161,21 @@ export class WorldRoom extends Room {
     if(!a||!b||a===b||a.dead||b.dead||a.hp<=0||b.hp<=0)return false;
     let moved=false;
     for(let pass=0;pass<2;pass++){
-      const pa=animalBodyPolygon(a),pb=animalBodyPolygon(b);
-      const hit=animalPolyPolyPenetration(pa,pb);
-      if(!hit||hit.overlap<=.01)break;
-      let nx=hit.nx,ny=hit.ny;
-      if(!Number.isFinite(nx)||!Number.isFinite(ny)||(nx*nx+ny*ny)<1e-8){
+      const ah=animalPhysicalCircles(a),bh=animalPhysicalCircles(b);
+      let best=null,bestOverlap=0;
+      for(const ca of ah)for(const cb of bh){
+        const dx=cb.x-ca.x,dy=cb.y-ca.y,rr=ca.r+cb.r,d2=dx*dx+dy*dy;
+        if(d2>=rr*rr)continue;
+        const d=Math.sqrt(Math.max(.0001,d2)),ov=rr-d;
+        if(ov>bestOverlap){bestOverlap=ov;best={dx,dy,d};}
+      }
+      if(!best||bestOverlap<=.01)break;
+      let nx=best.dx/best.d,ny=best.dy/best.d;
+      if(!Number.isFinite(nx)||!Number.isFinite(ny)){
         const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;nx=dx/d;ny=dy/d;
       }
-      // Ensure separation pushes A and B apart along center line when needed.
-      const fromAtoB=angTo(a.x,a.y,b.x,b.y);
-      if(nx*Math.cos(fromAtoB)+ny*Math.sin(fromAtoB)<0){nx=-nx;ny=-ny;}
       const wa=animalWeight(a),wb=animalWeight(b),ia=1/Math.max(.2,wa),ib=1/Math.max(.2,wb),sum=ia+ib||1;
-      const correction=Math.min(hit.overlap+.35,16);
+      const correction=Math.min(bestOverlap+.35,16);
       const ma=correction*(ia/sum),mb=correction*(ib/sum);
       a.x-=nx*ma;a.y-=ny*ma;b.x+=nx*mb;b.y+=ny*mb;moved=true;
     }
@@ -5613,104 +5645,70 @@ export class WorldRoom extends Room {
           this.petFollowState.set(id,fs);
         }
 
-        // Follow leash:
-        //  - far away → run back toward a safe ring around the owner (never through them)
-        //  - near owner → keep wandering around them (never freeze / idle-stop)
-        const personalSpace=Math.max(followRange.stop, PLAYER_R+Math.max(12,(Number(p.r)||18)*.78)+22);
-        if(!fs.returning&&ownerDistance>followRange.start){fs.returning=true;fs.roamT=0;fs.roamX=null;fs.roamY=null;}
-        // Inside wander leash → stop chasing and roam (no freeze gap).
-        if(fs.returning&&ownerDistance<=followRange.wanderMax){
-          fs.returning=false;fs.stuckT=0;fs.roamT=0;fs.roamX=null;fs.roamY=null;
+        // Distance alone controls follow. Being in motion does NOT force a nearby
+        // pet to glue itself to the player; it may keep wandering inside its leash.
+        if(!fs.returning&&ownerDistance>followRange.start)fs.returning=true;
+        if(fs.returning&&ownerDistance<=followRange.settle){
+          fs.returning=false;fs.roamT=0;fs.roamX=null;fs.roamY=null;fs.stuckT=0;
         }
 
         if(fs.returning){
-          // Aim at a point on the safe ring on the pet's side — stop short of the body.
-          let radial=ownerDistance>.001?angTo(followX,followY,p.x,p.y):(Number(owner.angle)||0)+Math.PI;
+          // Aim for a point on the safe ring on the pet's current side of the
+          // owner. This prevents the pet from charging through the player's body.
+          let radial=ownerDistance>.001?angTo(followX,followY,p.x,p.y):(owner.angle||0)+Math.PI;
           if(inputMag>.08&&ownerDistance>followRange.run)radial=Math.atan2(owner.moveY||0,owner.moveX||0)+Math.PI;
-          const targetR=Math.max(followRange.settle,personalSpace+6);
+          const targetR=followRange.settle;
           const returnPoint=this.safePetFollowPoint(p,followX+Math.cos(radial)*targetR,followY+Math.sin(radial)*targetR);
-          // If somehow still pointed into the player, bias outward.
-          if(dist(returnPoint.x,returnPoint.y,followX,followY)<personalSpace){
-            returnPoint.x=followX+Math.cos(radial)*personalSpace;
-            returnPoint.y=followY+Math.sin(radial)*personalSpace;
-          }
           const targetAngle=angTo(p.x,p.y,returnPoint.x,returnPoint.y);
-          smoothTurn(p,targetAngle,dt,ownerDistance>=followRange.dash?8.0:ownerDistance>=followRange.run?6.5:5.4);
+          smoothTurn(p,targetAngle,dt,ownerDistance>=followRange.dash?7.4:ownerDistance>=followRange.run?6.2:5.0);
 
+          // Too far = run back. Very far = dash. As the pet reaches the owner,
+          // ease back to a controlled walk before switching to wander mode.
           const stoneMove=petStoneFruitMoveMul(p);
-          let followSpeed=Math.max((Number(p.speed)||60)*1.20,ownerMoveSpeed*1.05+10);
-          if(ownerDistance>=followRange.dash)followSpeed=Math.max((Number(p.speed)||60)*2.80,ownerMoveSpeed*1.75+40);
-          else if(ownerDistance>=followRange.run)followSpeed=Math.max((Number(p.speed)||60)*1.80,ownerMoveSpeed*1.25+16);
-          else if(ownerDistance<followRange.settle+50)followSpeed=Math.max(28,(Number(p.speed)||60)*.78);
-          followSpeed=Math.max(14,followSpeed*stoneMove);
-
-          // Soft brake when about to enter personal space so they don't body-check the player.
-          if(ownerDistance<personalSpace+28)followSpeed=Math.min(followSpeed,Math.max(16,(Number(p.speed)||60)*.55));
+          let followSpeed=Math.max((Number(p.speed)||60)*1.16,ownerMoveSpeed*1.02+8);
+          if(ownerDistance>=followRange.dash)followSpeed=Math.max((Number(p.speed)||60)*2.75,ownerMoveSpeed*1.72+40);
+          else if(ownerDistance>=followRange.run)followSpeed=Math.max((Number(p.speed)||60)*1.72,ownerMoveSpeed*1.20+16);
+          else if(ownerDistance<followRange.settle+45)followSpeed=Math.max(24,(Number(p.speed)||60)*.72);
+          followSpeed=Math.max(12,followSpeed*stoneMove);
 
           const sx=p.x,sy=p.y;this.moveCreatureSwept(p,followSpeed,dt);
-          // Hard separation if we still clipped the owner.
-          const dAfter=dist(p.x,p.y,followX,followY);
-          if(dAfter<personalSpace){
-            const pushA=angTo(followX,followY,p.x,p.y);
-            p.x=followX+Math.cos(pushA)*personalSpace;
-            p.y=followY+Math.sin(pushA)*personalSpace;
-          }
           const moved=dist(sx,sy,p.x,p.y),expected=Math.max(.001,followSpeed*dt);
           if(moved<Math.max(.18,expected*.18)){
             fs.stuckT+=dt;
             if(fs.stuckT>.28)this.petAttackStuckResource(p.ownerId,p);
             if(fs.stuckT>.10){
               p.angle=targetAngle+fs.avoidSide*.72;
-              this.moveCreatureSwept(p,followSpeed*.88,dt);
-              if(dist(sx,sy,p.x,p.y)<.16)fs.avoidSide*=-1;
+              const ax=p.x,ay=p.y;this.moveCreatureSwept(p,followSpeed*.88,dt);
+              if(dist(ax,ay,p.x,p.y)<.16)fs.avoidSide*=-1;
             }
           }else fs.stuckT=Math.max(0,fs.stuckT-dt*3.2);
 
           if(ownerDistance>followRange.dash+650||fs.stuckT>1.05){
             const rescueA=inputMag>.08?Math.atan2(owner.moveY||0,owner.moveX||0)+Math.PI:radial;
-            const rescue=this.safePetFollowPoint(p,followX+Math.cos(rescueA)*targetR,followY+Math.sin(rescueA)*targetR);
+            const rescue=this.safePetFollowPoint(p,followX+Math.cos(rescueA)*followRange.settle,followY+Math.sin(rescueA)*followRange.settle);
             p.x=rescue.x;p.y=rescue.y;p.angle=angTo(p.x,p.y,followX,followY);fs.stuckT=0;p._blockingResourceId="";
           }
         }else{
-          // Always wander while near the owner — never stand still.
-          const minRing=personalSpace+10;
-          const maxRing=Math.max(minRing+40,followRange.wanderMax);
+          // Close pets continuously wander from point to point around the owner.
+          // Faster pets get a larger wander ring from petFollowRangeFor().
+          const tooClose=ownerDistance<followRange.stop;
           fs.roamT=(Number(fs.roamT)||0)-dt;
-          let targetBad=!Number.isFinite(fs.roamX)||!Number.isFinite(fs.roamY);
-          if(!targetBad){
-            const tDist=dist(fs.roamX,fs.roamY,followX,followY);
-            if(tDist<minRing||tDist>maxRing+30)targetBad=true;
-          }
-          const reached=!targetBad&&dist(p.x,p.y,fs.roamX,fs.roamY)<Math.max(12,(p.r||18)*.55);
-          const tooClose=ownerDistance<personalSpace;
+          const targetBad=!Number.isFinite(fs.roamX)||!Number.isFinite(fs.roamY)||dist(fs.roamX,fs.roamY,followX,followY)>followRange.wanderMax+24;
+          const reached=!targetBad&&dist(p.x,p.y,fs.roamX,fs.roamY)<Math.max(15,(p.r||18)*.65);
           if(tooClose||targetBad||reached||fs.roamT<=0){
-            // Pick a new roam point on the ring around the owner.
-            let a=rand(0,TAU),r=rand(minRing,maxRing*.96);
-            if(tooClose){a=angTo(followX,followY,p.x,p.y)+rand(-.7,.7);r=rand(minRing+8,Math.min(maxRing,minRing+followRange.settle));}
+            let a=rand(0,TAU),r=rand(followRange.stop+16,followRange.wanderMax*.94);
+            if(tooClose){a=angTo(followX,followY,p.x,p.y)+rand(-.55,.55);r=Math.max(followRange.stop+30,followRange.settle*.82);}
             const pt=this.safePetFollowPoint(p,followX+Math.cos(a)*r,followY+Math.sin(a)*r);
-            // Enforce ring even after safe-point projection.
-            const rd=dist(pt.x,pt.y,followX,followY);
-            if(rd<minRing){const aa=angTo(followX,followY,pt.x,pt.y)||a;pt.x=followX+Math.cos(aa)*minRing;pt.y=followY+Math.sin(aa)*minRing;}
-            fs.roamX=pt.x;fs.roamY=pt.y;fs.roamT=rand(0.7,1.8);
+            fs.roamX=pt.x;fs.roamY=pt.y;fs.roamT=rand(.9,2.2);
           }
-          const a=angTo(p.x,p.y,fs.roamX,fs.roamY);
-          smoothTurn(p,a,dt,4.0);
-          // Visible idle roam speed — never zero.
-          const roamSpeed=Math.max(28,(Number(p.speed)||60)*petStoneFruitMoveMul(p)*.58);
+          const a=angTo(p.x,p.y,fs.roamX,fs.roamY);smoothTurn(p,a,dt,2.8);
+          const roamSpeed=Math.max(20,(Number(p.speed)||60)*petStoneFruitMoveMul(p)*.42);
           const sx=p.x,sy=p.y;this.moveCreatureSwept(p,roamSpeed,dt);
-          // Keep personal space while roaming.
-          const dNow=dist(p.x,p.y,followX,followY);
-          if(dNow<personalSpace){
-            const pushA=angTo(followX,followY,p.x,p.y);
-            p.x=followX+Math.cos(pushA)*personalSpace;
-            p.y=followY+Math.sin(pushA)*personalSpace;
-            fs.roamT=0; // pick a farther roam point next tick
-          }
           const moved=dist(sx,sy,p.x,p.y);
-          if(moved<Math.max(.12,roamSpeed*dt*.15)){
+          if(moved<Math.max(.14,roamSpeed*dt*.18)){
             fs.roamStuckT=(Number(fs.roamStuckT)||0)+dt;fs.roamT=0;fs.avoidSide*=-1;
-            p.angle=a+fs.avoidSide*.9;this.moveCreatureSwept(p,roamSpeed,dt);
-            if(fs.roamStuckT>.6){fs.roamT=0;fs.roamStuckT=0;}
+            p.angle=a+fs.avoidSide*.85;this.moveCreatureSwept(p,roamSpeed*.9,dt);
+            if(fs.roamStuckT>.85){fs.roamT=0;fs.roamStuckT=0;}
           }else fs.roamStuckT=Math.max(0,(Number(fs.roamStuckT)||0)-dt*3);
         }
       }
@@ -6059,6 +6057,17 @@ export class WorldRoom extends Room {
     }
 
     this.updateTime(dt);
+    // Authoritative smooth wake-slide movement for players after a giant wakes.
+    // This runs before ordinary simulation, with friction and world collision.
+    for(const[,p]of this.state.players){
+      if(!p||p.dead)continue;
+      if((Number(p._wakeSlideUntil)||0)<=this.state.worldTime){p._wakeSlideVx=0;p._wakeSlideVy=0;continue;}
+      const vx=Number(p._wakeSlideVx)||0,vy=Number(p._wakeSlideVy)||0;
+      p.x=clamp(p.x+vx*dt,PLAYER_R,WORLD_W-PLAYER_R);
+      p.y=clamp(p.y+vy*dt,PLAYER_R,WORLD_H-PLAYER_R);
+      p._wakeSlideVx*=Math.pow(0.06,dt);p._wakeSlideVy*=Math.pow(0.06,dt);
+      this.resolveStatic?.(p,PLAYER_R||14);
+    }
     // Short wake-slide drift on pets after boss wake shockwave.
     for(const[,pet]of this.state.pets){
       if(!pet||pet.dead)continue;

@@ -8,7 +8,6 @@ import { OAuth2Client } from "google-auth-library";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { WorldRoom, getCubeServerStats, configureHostlAccountHooks } from "./WorldRoom.js";
-import admin from "firebase-admin";
 
 const port = Number(process.env.PORT) || 2567;
 const __filename = fileURLToPath(import.meta.url);
@@ -46,40 +45,11 @@ if (!REWARDED_ADS_CONFIGURED) {
   console.warn("HOSTL_REWARDED_AD_SECRET is not set (or is too short). Rewarded-ad grants are disabled until a server-verified ad provider is connected.");
 }
 
-// ========== FIREBASE ACCOUNT STORAGE ==========
-// Accounts are stored permanently in Firestore.
-// Render only runs the live multiplayer game.
-
-const FIREBASE_PROJECT_ID = String(process.env.FIREBASE_PROJECT_ID || "").trim();
-let firebaseReady = false;
-let db = null;
-
-function initFirebase() {
-  if (firebaseReady) return true;
-  try {
-    const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-    if (!raw) {
-      console.error("FIREBASE_SERVICE_ACCOUNT env var is missing. Accounts will not be permanent.");
-      return false;
-    }
-    const serviceAccount = JSON.parse(raw);
-    if (!admin.apps.length) {
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-        projectId: FIREBASE_PROJECT_ID || serviceAccount.project_id
-      });
-    }
-    db = admin.firestore();
-    firebaseReady = true;
-    console.log("HOSTL Firebase account storage connected.");
-    return true;
-  } catch (err) {
-    console.error("Failed to initialize Firebase:", err?.message || err);
-    return false;
-  }
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const ACCOUNT_STORAGE_PERSISTENT = !!process.env.HOSTL_DATA_DIR;
+if (!ACCOUNT_STORAGE_PERSISTENT) {
+  console.warn("HOSTL account storage is using the local filesystem fallback. Set HOSTL_DATA_DIR to a mounted persistent disk path for deploy-safe permanent accounts.");
 }
-
-const ACCOUNT_STORAGE_PERSISTENT = true; // Firebase is permanent
 function emptyAccountDb() {
   return { byId: {}, byGoogleSub: {}, globalCodeClaims: {}, friendChats: {}, tradeOffers: {} };
 }
@@ -92,100 +62,79 @@ function normalizeAccountDbShape(parsed) {
     tradeOffers: parsed?.tradeOffers && typeof parsed.tradeOffers === "object" && !Array.isArray(parsed.tradeOffers) ? parsed.tradeOffers : {}
   };
 }
-
+function readAccountFile(file) {
+  const raw=fs.readFileSync(file,"utf8");
+  const parsed=JSON.parse(raw);
+  if(!parsed || typeof parsed!=="object" || Array.isArray(parsed)) throw new Error("account database root is not an object");
+  return normalizeAccountDbShape(parsed);
+}
+function quarantineBrokenAccountFile(file,label="broken") {
+  try {
+    if(!fs.existsSync(file)) return "";
+    const target=path.join(DATA_DIR,`accounts.${label}.${Date.now()}.json`);
+    fs.copyFileSync(file,target);
+    try{fs.unlinkSync(file);}catch(_){}
+    console.error(`Preserved unreadable HOSTL account data at ${target}`);
+    return target;
+  } catch(err) {
+    console.error("Could not preserve unreadable HOSTL account data:",err);
+    return "";
+  }
+}
 let ACCOUNT_LOAD_SOURCE = "empty";
 let ACCOUNT_LOAD_HAD_ERROR = false;
-
-async function loadAccountsFromFirebase() {
-  if (!initFirebase()) {
-    ACCOUNT_LOAD_SOURCE = "empty";
-    ACCOUNT_LOAD_HAD_ERROR = true;
-    return emptyAccountDb();
-  }
-  try {
-    const snap = await db.collection("accounts").get();
-    const byId = {};
-    const byGoogleSub = {};
-    const globalCodeClaims = {};
-    const friendChats = {};
-    const tradeOffers = {};
-
-    snap.forEach(doc => {
-      const data = doc.data() || {};
-      const userId = String(data.userId || doc.id);
-      byId[userId] = data;
-      if (data.googleSub) byGoogleSub[String(data.googleSub)] = userId;
-      // Restore helper maps if stored
-      if (data._globalCodeClaims && typeof data._globalCodeClaims === "object") {
-        Object.assign(globalCodeClaims, data._globalCodeClaims);
-      }
-    });
-
-    // Also load shared maps if they exist as special docs
+function loadAccounts() {
+  if (fs.existsSync(ACCOUNT_FILE)) {
     try {
-      const meta = await db.collection("meta").doc("accountMaps").get();
-      if (meta.exists) {
-        const m = meta.data() || {};
-        if (m.globalCodeClaims) Object.assign(globalCodeClaims, m.globalCodeClaims);
-        if (m.friendChats) Object.assign(friendChats, m.friendChats);
-        if (m.tradeOffers) Object.assign(tradeOffers, m.tradeOffers);
-      }
-    } catch (_) {}
-
-    ACCOUNT_LOAD_SOURCE = "firebase";
-    console.log(`HOSTL loaded ${Object.keys(byId).length} accounts from Firebase.`);
-    return { byId, byGoogleSub, globalCodeClaims, friendChats, tradeOffers };
-  } catch (err) {
-    ACCOUNT_LOAD_HAD_ERROR = true;
-    ACCOUNT_LOAD_SOURCE = "empty";
-    console.error("Failed to load accounts from Firebase:", err?.message || err);
-    return emptyAccountDb();
+      const db=readAccountFile(ACCOUNT_FILE);
+      ACCOUNT_LOAD_SOURCE="primary";
+      return db;
+    } catch (err) {
+      ACCOUNT_LOAD_HAD_ERROR=true;
+      console.error("Failed to load HOSTL accounts.json:", err);
+      quarantineBrokenAccountFile(ACCOUNT_FILE,"corrupt");
+    }
   }
+  if (fs.existsSync(ACCOUNT_BACKUP_FILE)) {
+    try {
+      const db=readAccountFile(ACCOUNT_BACKUP_FILE);
+      ACCOUNT_LOAD_SOURCE="backup";
+      console.warn("HOSTL restored account database from accounts.backup.json.");
+      return db;
+    } catch (err) {
+      ACCOUNT_LOAD_HAD_ERROR=true;
+      console.error("Failed to load HOSTL account backup:",err);
+      quarantineBrokenAccountFile(ACCOUNT_BACKUP_FILE,"backup-corrupt");
+    }
+  }
+  ACCOUNT_LOAD_SOURCE="empty";
+  return emptyAccountDb();
 }
-
-// Start with empty, then load async before server accepts traffic
-let accountDb = emptyAccountDb();
-// Prevent the same achievement from being granted twice due to race conditions
-const pendingAchievementKeys = new Set();
-function achievementLockKey(userId, id) {
-  return `${String(userId || "")}::${String(id || "")}`;
-}
+let accountDb = loadAccounts();
 let saveChain = Promise.resolve();
-let accountsLoaded = false;
-
-async function ensureAccountsLoaded() {
-  if (accountsLoaded) return;
-  accountDb = await loadAccountsFromFirebase();
-  accountsLoaded = true;
-}
-
 function saveAccounts() {
   saveChain = saveChain.then(async () => {
-    if (!initFirebase()) {
-      console.error("Cannot save accounts — Firebase not ready");
-      return;
+    const temp = `${ACCOUNT_FILE}.tmp`;
+    const backupTemp = `${ACCOUNT_BACKUP_FILE}.tmp`;
+    const json=JSON.stringify(accountDb);
+    await fs.promises.writeFile(temp, json, "utf8");
+    // Keep one known-previous full database before replacing the primary. This
+    // protects against partial/corrupt writes while still using an atomic rename.
+    if (fs.existsSync(ACCOUNT_FILE)) {
+      try {
+        await fs.promises.copyFile(ACCOUNT_FILE, backupTemp);
+        await fs.promises.rename(backupTemp, ACCOUNT_BACKUP_FILE);
+      } catch(err) {
+        try{await fs.promises.unlink(backupTemp);}catch(_){}
+        console.error("Failed to rotate HOSTL account backup:",err);
+      }
     }
-    const batch = db.batch();
-    const accountsRef = db.collection("accounts");
-
-    for (const [userId, account] of Object.entries(accountDb.byId || {})) {
-      const ref = accountsRef.doc(String(userId));
-      // Store clean account (avoid huge helper maps on every doc)
-      const toSave = { ...account, userId: String(userId) };
-      batch.set(ref, toSave, { merge: true });
+    await fs.promises.rename(temp, ACCOUNT_FILE);
+    // Seed a backup on the first successful save or after restoring from a wiped path.
+    if (!fs.existsSync(ACCOUNT_BACKUP_FILE)) {
+      try { await fs.promises.copyFile(ACCOUNT_FILE, ACCOUNT_BACKUP_FILE); } catch(err) { console.error("Failed to seed HOSTL account backup:",err); }
     }
-
-    // Save shared maps
-    const metaRef = db.collection("meta").doc("accountMaps");
-    batch.set(metaRef, {
-      globalCodeClaims: accountDb.globalCodeClaims || {},
-      friendChats: accountDb.friendChats || {},
-      tradeOffers: accountDb.tradeOffers || {},
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
-
-    await batch.commit();
-  }).catch(err => console.error("Failed to save HOSTL accounts to Firebase:", err?.message || err));
+  }).catch(err => console.error("Failed to save HOSTL accounts:", err));
   return saveChain;
 }
 function safeText(value, max = 80) {
@@ -348,7 +297,7 @@ function repairSpecialPromoEntitlements(a) {
   if(!a.specialRewardRepairs || typeof a.specialRewardRepairs!=="object" || Array.isArray(a.specialRewardRepairs)) a.specialRewardRepairs={};
   if(!a.speciesCards || typeof a.speciesCards!=="object" || Array.isArray(a.speciesCards)) a.speciesCards={};
   const codes=Array.isArray(a.redeemedCodes)?a.redeemedCodes.map(x=>String(x).toUpperCase()):[];
-  const hasTester=codes.includes("SCCTT") || codes.includes("SCCTT2") || codes.includes("SABERB") || Math.max(0,Math.floor(Number(a.testerRank)||0))===1;
+  const hasTester=codes.includes("SCCTT") || codes.includes("SCCTT2") || Math.max(0,Math.floor(Number(a.testerRank)||0))===1;
   if(hasTester){
     if(Math.max(0,Math.floor(Number(a.testerRank)||0))!==1){a.testerRank=1;changed=true;}
     ensureTitleState(a);
@@ -360,7 +309,7 @@ function repairSpecialPromoEntitlements(a) {
       a.specialRewardRepairs.sccttSaberCardsV1=Date.now(); changed=true;
     }
   }
-  const hasOwnerCode=codes.includes("OVCC") || codes.includes("OVCC2") || codes.includes("VIPER");
+  const hasOwnerCode=codes.includes("OVCC") || codes.includes("OVCC2");
   const hasOwner=hasOwnerCode || Math.max(0,Math.floor(Number(a.ownerRank)||0))===1;
   if(hasOwner){
     if(Math.max(0,Math.floor(Number(a.ownerRank)||0))!==1){a.ownerRank=1;changed=true;}
@@ -768,8 +717,14 @@ function normalizeLoadedAccounts() {
   }
   accountDb.globalCodeClaims = newClaims;
 }
-// Accounts are loaded from Firebase before the server starts accepting traffic.
-// This block is executed after ensureAccountsLoaded() in the startup sequence.
+normalizeLoadedAccounts();
+for (const a of Object.values(accountDb.byId || {})) {
+  ensureGoldCubits(a);
+  ensurePetProgressState(a);
+  ensureRewardedDailyCubitMode(a);
+  repairSpecialPromoEntitlements(a);
+}
+saveAccounts();
 
 // Deploy-safe account recovery backup.
 // Render's free web-service filesystem can be replaced during a deploy. HOSTL therefore
@@ -1080,17 +1035,6 @@ function utcDayKey() {
   const d = new Date();
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`;
 }
-// Free daily login bonus (5 Gold Cubits once per real day, no ad required)
-function grantFreeDailyLoginBonus(account) {
-  if (!account || typeof account !== "object") return false;
-  const day = new Date().toISOString().slice(0, 10); // YYYY-MM-DD UTC
-  if (safeText(account.lastFreeDailyLogin || "", 20) === day) return false;
-  addGoldCubits(account, 5);
-  account.lastFreeDailyLogin = day;
-  account.updatedAt = new Date().toISOString();
-  return true;
-}
-
 function ensureRewardedDailyCubitMode(account) {
   if (!account || typeof account !== "object") return false;
   if (account.dailyCubitRewardMode === "rewarded100v1") return false;
@@ -1118,31 +1062,8 @@ function consumeReviveAuthorization(userId, token) {
   return {ok:true,method:row.method,runId:row.runId};
 }
 
-// Special owner / tester codes
-const PROMO_CODES = new Map([
-  ["VIPER", {
-    code: "VIPER",
-    globalOnce: true,
-    reward: {
-      goldCubits: 20000,
-      speciesCards: { snake: 10000 },
-      starterPets: [{ type: "snake", stage: "adult" }],
-      title: "Owner",
-      ownerRank: 1
-    }
-  }],
-  ["SABERB", {
-    code: "SABERB",
-    globalOnce: true,
-    reward: {
-      goldCubits: 20000,
-      speciesCards: { saber: 10000 },
-      starterPets: [{ type: "saber", stage: "adult" }],
-      title: "#1 Tester",
-      testerRank: 1
-    }
-  }]
-]);
+// Promo / redeem codes temporarily disabled for this clean build.
+const PROMO_CODES = new Map();
 function normalizePromoCode(value) {
   return safeText(value, 32).toUpperCase().replace(/\s+/g, "");
 }
@@ -1201,7 +1122,7 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "256kb" }));
 
 app.get("/healthz", (_req, res) => {
-  res.status(200).json({ ok: true, game: "HOSTL", multiplayer: true, serverBuild: 595, gameBuild: 720, rulesVersion: "720", chat: true, googleAuth: !!GOOGLE_CLIENT_ID, rewardedAdsConfigured: REWARDED_ADS_CONFIGURED, accountStoragePersistent: true, accountStorageBackend: "firebase", accountRecoveryBackup: true, accountRecoverySecretStable: !!(process.env.HOSTL_RECOVERY_SECRET||process.env.HOSTL_SESSION_SECRET), accountDbLoadSource:ACCOUNT_LOAD_SOURCE, accountDbLoadHadError:ACCOUNT_LOAD_HAD_ERROR, ...getCubeServerStats() });
+  res.status(200).json({ ok: true, game: "HOSTL", multiplayer: true, serverBuild: 595, gameBuild: 720, rulesVersion: "720", chat: true, googleAuth: !!GOOGLE_CLIENT_ID, rewardedAdsConfigured: REWARDED_ADS_CONFIGURED, accountStoragePersistent: ACCOUNT_STORAGE_PERSISTENT, accountRecoveryBackup: true, accountRecoverySecretStable: !!(process.env.HOSTL_RECOVERY_SECRET||process.env.HOSTL_SESSION_SECRET), accountDbLoadSource:ACCOUNT_LOAD_SOURCE, accountDbLoadHadError:ACCOUNT_LOAD_HAD_ERROR, accountDataDir: DATA_DIR, ...getCubeServerStats() });
 });
 
 app.get("/status", (_req, res) => {
@@ -1296,12 +1217,12 @@ app.post("/auth/google", async (req, res) => {
       account.updatedAt = new Date().toISOString();
     }
     const dailyModeMigrated = ensureRewardedDailyCubitMode(account);
-    const freeDailyGranted = grantFreeDailyLoginBonus(account);
-    if (dailyModeMigrated || freeDailyGranted) account.updatedAt = new Date().toISOString();
+    const dailyGranted = false;
+    if (dailyModeMigrated) account.updatedAt = new Date().toISOString();
     await saveAccounts();
     const sessionToken = signSession(userId);
     setSessionCookie(res, sessionToken);
-    res.json({ ok: true, created, recovered, dailyGranted: freeDailyGranted, freeDailyCubits: freeDailyGranted ? 5 : 0, token: sessionToken, account: publicAccount(account) });
+    res.json({ ok: true, created, recovered, dailyGranted, token: sessionToken, account: publicAccount(account) });
   } catch (err) {
     console.error("Google login failed:", err?.message || err);
     res.status(401).json({ ok: false, error: "google_verification_failed" });
@@ -1312,12 +1233,10 @@ app.get("/api/account", requireAccount, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const a=accountDb.byId[req.hostlUserId];
   const dailyModeMigrated=ensureRewardedDailyCubitMode(a);
-  const freeDailyGranted=grantFreeDailyLoginBonus(a);
-  const promoFixed=repairSpecialPromoEntitlements(a);
-  if(dailyModeMigrated||freeDailyGranted||promoFixed){a.updatedAt=new Date().toISOString();await saveAccounts();}
+  if(dailyModeMigrated||repairSpecialPromoEntitlements(a)){a.updatedAt=new Date().toISOString();await saveAccounts();}
   // Returning the already-verified token lets the browser restore its local copy from
   // the HttpOnly cookie after a reload without asking Google to sign in again.
-  res.json({ ok: true, token: req.hostlSessionToken, freeDailyCubits: freeDailyGranted ? 5 : 0, account: publicAccount(a) });
+  res.json({ ok: true, token: req.hostlSessionToken, account: publicAccount(a) });
 });
 
 app.post("/api/account/recover", requireAccount, async (req,res)=>{
@@ -1609,113 +1528,42 @@ app.post("/api/friends/trade/:id/respond", requireAccount, async (req,res)=>{
 });
 
 app.post("/api/redeem-code", requireAccount, async (req, res) => {
-  const raw = normalizePromoCode(req.body?.code);
-  if (!raw) return res.status(400).json({ ok:false, error:"missing_code" });
-  const def = PROMO_CODES.get(raw);
-  if (!def) return res.status(404).json({ ok:false, error:"invalid_code" });
-
-  const a = accountDb.byId[req.hostlUserId];
-  ensureRedeemedCodes(a);
-  ensureTitleState(a);
-  ensurePetProgressState(a);
-
-  // Already redeemed by this account
-  if (a.redeemedCodes.map(x => String(x).toUpperCase()).includes(raw)) {
-    return res.status(409).json({ ok:false, error:"already_redeemed", account: publicAccount(a) });
-  }
-
-  // Global one-time codes
-  if (def.globalOnce) {
-    const claimedBy = accountDb.globalCodeClaims[raw];
-    if (claimedBy && String(claimedBy) !== String(a.userId)) {
-      return res.status(409).json({ ok:false, error:"code_already_claimed" });
-    }
-  }
-
-  // Apply rewards through the normal systems
-  applyPromoRewardThroughNormalSystems(a, def.reward || {});
-
-  // Force ranks + titles for these special codes
-  if (raw === "VIPER") {
-    a.ownerRank = 1;
-    if (!a.unlockedTitles.includes("Owner")) a.unlockedTitles.push("Owner");
-    a.title = "Owner";
-    grantStarterPetUnlockNormal(a, "snake", "adult");
-    addSpeciesCardsNormal(a, "snake", 10000);
-  }
-  if (raw === "SABERB") {
-    a.testerRank = 1;
-    if (!a.unlockedTitles.includes("#1 Tester")) a.unlockedTitles.push("#1 Tester");
-    a.title = "#1 Tester";
-    grantStarterPetUnlockNormal(a, "saber", "adult");
-    addSpeciesCardsNormal(a, "saber", 10000);
-  }
-
-  a.redeemedCodes.push(raw);
-  if (def.globalOnce) accountDb.globalCodeClaims[raw] = String(a.userId);
-  a.updatedAt = new Date().toISOString();
-  await saveAccounts();
-
-  return res.json({
-    ok: true,
-    code: raw,
-    account: publicAccount(a),
-    message: raw === "VIPER"
-      ? "Viper redeemed: Adult Viper, 20,000 Gold Cubits, 10,000 Viper Cards, Owner title"
-      : "SaberB redeemed: Adult Saber, 20,000 Gold Cubits, 10,000 Saber Cards, #1 Tester title"
-  });
+  // Promo codes temporarily disabled in this clean HOSTL Game build.
+  return res.status(403).json({ ok:false, error:"codes_disabled", message:"Promo codes are turned off right now." });
 });
 
 async function rewardTesterKill(accountId) {
-  const uid = String(accountId || "");
-  const a = accountDb.byId[uid];
+  const a = accountDb.byId[String(accountId || "")];
   if (!a) return { granted:false, reason:"account_missing" };
   if (!a.achievements || typeof a.achievements !== "object") a.achievements = {};
   const achievementId = "tester_hunter_1";
-  const lockKey = achievementLockKey(uid, achievementId);
-  if (a.achievements[achievementId] || pendingAchievementKeys.has(lockKey)) {
-    return { granted:false, account:publicAccount(a) };
-  }
-  pendingAchievementKeys.add(lockKey);
-  try {
-    const goldCubits = 3000, saberCards = 100;
-    addGoldCubits(a, goldCubits);
-    if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
-    a.speciesCards.saber = Math.max(0, Math.floor(Number(a.speciesCards.saber)||0) + saberCards);
-    const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${saberCards} Saber Cards`;
-    a.achievements[achievementId] = { at:Date.now(), species:"saber", rewardSummary, serverVerified:true };
-    a.updatedAt = new Date().toISOString();
-    await saveAccounts();
-    return { granted:true, rewardSummary, goldCubits, saberCards, account:publicAccount(a) };
-  } finally {
-    pendingAchievementKeys.delete(lockKey);
-  }
+  if (a.achievements[achievementId]) return { granted:false, account:publicAccount(a) };
+  const goldCubits = 3000, saberCards = 100;
+  addGoldCubits(a, goldCubits);
+  if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
+  a.speciesCards.saber = Math.max(0, Math.floor(Number(a.speciesCards.saber)||0) + saberCards);
+  const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${saberCards} Saber Cards`;
+  a.achievements[achievementId] = { at:Date.now(), species:"saber", rewardSummary, serverVerified:true };
+  a.updatedAt = new Date().toISOString();
+  await saveAccounts();
+  return { granted:true, rewardSummary, goldCubits, saberCards, account:publicAccount(a) };
 }
 
 async function rewardOwnerKill(accountId) {
-  const uid = String(accountId || "");
-  const a = accountDb.byId[uid];
+  const a = accountDb.byId[String(accountId || "")];
   if (!a) return { granted:false, reason:"account_missing" };
   if (!a.achievements || typeof a.achievements !== "object") a.achievements = {};
   const achievementId = "owner_hunter_1";
-  const lockKey = achievementLockKey(uid, achievementId);
-  if (a.achievements[achievementId] || pendingAchievementKeys.has(lockKey)) {
-    return { granted:false, account:publicAccount(a) };
-  }
-  pendingAchievementKeys.add(lockKey);
-  try {
-    const goldCubits = 7500, viperCards = 250;
-    addGoldCubits(a, goldCubits);
-    if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
-    a.speciesCards.snake = Math.max(0, Math.floor(Number(a.speciesCards.snake)||0) + viperCards);
-    const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${viperCards} Viper Cards`;
-    a.achievements[achievementId] = { at:Date.now(), species:"snake", rewardSummary, serverVerified:true };
-    a.updatedAt = new Date().toISOString();
-    await saveAccounts();
-    return { granted:true, rewardSummary, goldCubits, viperCards, account:publicAccount(a) };
-  } finally {
-    pendingAchievementKeys.delete(lockKey);
-  }
+  if (a.achievements[achievementId]) return { granted:false, account:publicAccount(a) };
+  const goldCubits = 7500, viperCards = 250;
+  addGoldCubits(a, goldCubits);
+  if (!a.speciesCards || typeof a.speciesCards !== "object") a.speciesCards = {};
+  a.speciesCards.snake = Math.max(0, Math.floor(Number(a.speciesCards.snake)||0) + viperCards);
+  const rewardSummary = `+${goldCubits.toLocaleString()} Gold Cubits · +${viperCards} Viper Cards`;
+  a.achievements[achievementId] = { at:Date.now(), species:"snake", rewardSummary, serverVerified:true };
+  a.updatedAt = new Date().toISOString();
+  await saveAccounts();
+  return { granted:true, rewardSummary, goldCubits, viperCards, account:publicAccount(a) };
 }
 
 function verifiedAchievementReward(id,context={}){
@@ -1734,56 +1582,27 @@ function verifiedAchievementReward(id,context={}){
 }
 function applyVerifiedAchievement(a,id,context={}){
   if(!a.achievements||typeof a.achievements!=="object"||Array.isArray(a.achievements))a.achievements={};
-  const key=String(id||"");
-  if(!key)return null;
-  // Already owned — never grant again
-  if(a.achievements[key])return null;
-  const reward=verifiedAchievementReward(key,context); if(!reward)return null;
-  // Mark immediately so concurrent calls see it as owned
+  if(a.achievements[id])return null;
+  const reward=verifiedAchievementReward(id,context); if(!reward)return null;
   if(reward.goldCubits)addGoldCubits(a,reward.goldCubits);
   if(reward.cards&&reward.species){ensurePetProgressState(a);a.speciesCards[reward.species]=Math.max(0,Math.floor(Number(a.speciesCards[reward.species])||0)+reward.cards);}
   const bits=[];if(reward.goldCubits)bits.push(`+${reward.goldCubits} Gold Cubits`);if(reward.cards&&reward.species)bits.push(`+${reward.cards} ${reward.species} Cards`);
   const record={at:Date.now(),species:safeText(context?.species||reward.species||"",24).toLowerCase(),rewardSummary:bits.join(" · ")||"Achievement unlocked",serverVerified:true,rewardApplied:true,goldCubitsGranted:Math.max(0,Math.floor(Number(reward.goldCubits)||0)),cardsGranted:Math.max(0,Math.floor(Number(reward.cards)||0))};
-  a.achievements[key]=record;return {id:key,rewardSummary:record.rewardSummary,species:record.species,goldCubitsGranted:record.goldCubitsGranted,cardsGranted:record.cardsGranted};
+  a.achievements[id]=record;return {id,rewardSummary:record.rewardSummary,species:record.species,goldCubitsGranted:record.goldCubitsGranted,cardsGranted:record.cardsGranted};
 }
 async function recordVerifiedAchievement(userId,id,context={}){
-  const uid=String(userId||"");
-  const a=accountDb.byId[uid];
-  if(!a)return {granted:false};
+  const a=accountDb.byId[String(userId||"")];if(!a)return {granted:false};
+  ensurePetProgressState(a);const granted=[];const primary=applyVerifiedAchievement(a,safeText(id,64),context);if(primary)granted.push(primary);
   const sid=safeText(id,64);
-  if(!sid)return {granted:false,account:publicAccount(a)};
-
-  // Race-condition lock: if this achievement is already being processed, skip
-  const lockKey=achievementLockKey(uid,sid);
-  if(pendingAchievementKeys.has(lockKey) || (a.achievements && a.achievements[sid])){
-    return {granted:false,account:publicAccount(a),goldCubitsGranted:0};
+  if(sid.startsWith("tame_")&&sid!=="tame_all"){
+    const all=[...ACCOUNT_PET_TYPES].every(sp=>!!a.achievements[`tame_${sp}`]);if(all){const bonus=applyVerifiedAchievement(a,"tame_all",{});if(bonus)granted.push(bonus);}
   }
-  pendingAchievementKeys.add(lockKey);
-
-  try{
-    ensurePetProgressState(a);
-    const granted=[];
-    const primary=applyVerifiedAchievement(a,sid,context);
-    if(primary)granted.push(primary);
-
-    if(sid.startsWith("tame_")&&sid!=="tame_all"){
-      const all=[...ACCOUNT_PET_TYPES].every(sp=>!!a.achievements[`tame_${sp}`]);
-      if(all){const bonus=applyVerifiedAchievement(a,"tame_all",{});if(bonus)granted.push(bonus);}
-    }
-    if(sid.startsWith("breed_")&&sid!=="breed_three"){
-      const n=[...ACCOUNT_PET_TYPES].filter(sp=>!!a.achievements[`breed_${sp}`]).length;
-      if(n>=3){const bonus=applyVerifiedAchievement(a,"breed_three",{});if(bonus)granted.push(bonus);}
-    }
-
-    if(!granted.length)return {granted:false,account:publicAccount(a),goldCubitsGranted:0};
-
-    const goldCubitsGranted=granted.reduce((n,g)=>n+Math.max(0,Math.floor(Number(g?.goldCubitsGranted)||0)),0);
-    a.updatedAt=new Date().toISOString();
-    await saveAccounts();
-    return {granted:true,achievements:granted,goldCubitsGranted,account:publicAccount(a)};
-  } finally {
-    pendingAchievementKeys.delete(lockKey);
+  if(sid.startsWith("breed_")&&sid!=="breed_three"){
+    const n=[...ACCOUNT_PET_TYPES].filter(sp=>!!a.achievements[`breed_${sp}`]).length;if(n>=3){const bonus=applyVerifiedAchievement(a,"breed_three",{});if(bonus)granted.push(bonus);}
   }
+  if(!granted.length)return {granted:false,account:publicAccount(a),goldCubitsGranted:0};
+  const goldCubitsGranted=granted.reduce((n,g)=>n+Math.max(0,Math.floor(Number(g?.goldCubitsGranted)||0)),0);
+  a.updatedAt=new Date().toISOString();await saveAccounts();return {granted:true,achievements:granted,goldCubitsGranted,account:publicAccount(a)};
 }
 
 async function grantWorldAccountReward(userId,reward,source={}){
@@ -1849,18 +1668,6 @@ app.use(express.static(publicDir, { index: false, maxAge: 0, etag: false, setHea
 const httpServer = createServer(app);
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer }) });
 gameServer.define("world", WorldRoom).filterBy(["worldId"]);
-
-// Load permanent accounts from Firebase before accepting players
-await ensureAccountsLoaded();
-normalizeLoadedAccounts();
-for (const a of Object.values(accountDb.byId || {})) {
-  ensureGoldCubits(a);
-  ensurePetProgressState(a);
-  ensureRewardedDailyCubitMode(a);
-  repairSpecialPromoEntitlements(a);
-}
-console.log(`HOSTL account storage: Firebase (${ACCOUNT_LOAD_SOURCE}), accounts loaded: ${Object.keys(accountDb.byId||{}).length}`);
-
 await gameServer.listen(port);
 
 console.log(`HOSTL multiplayer listening on port ${port}`);
