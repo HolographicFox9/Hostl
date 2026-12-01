@@ -476,6 +476,7 @@ const PET_TYPES = {
   fox:    { baseSpeed: 92, friendly: true,  flee: false, sizeMul: 1.08, color: "#e07a40", abilityCd: 13, elem: "Lightning", coats:["#e07a40","#d4652a","#f09550","#c85820"] },
   wolf:   { baseSpeed: 88, friendly: false, flee: false, sizeMul: 1.35, color: "#7a8a9a", abilityCd: 15, elem: "Ice", coats:["#7a8a9a","#9aa8b5","#5a6a7a","#b0bcc8","#4a5560"] },
   bear:   { baseSpeed: 48, friendly: false, flee: false, sizeMul: 1.55, color: "#8a6040", abilityCd: 17, elem: "Water", coats:["#8a6040","#6b4423","#a07850","#5c3a1e","#c4a882"] },
+  rhino:{ name:"Rhino", emoji:"🦏", elem:"Stone", color:"#6a6560", abilityCd:16, desc:"Stone charge", baseSpeed:52, friendly:false, sizeMul:1.62, flee:false, style:"charge", coats:["#6a6560","#57514f","#8c847e"] },
   rabbit: { baseSpeed: 108, friendly: true,  flee: true,  sizeMul: 0.85, color: "#e8e0d4", abilityCd: 11, elem: "Plant", coats:["#e8e0d4","#f5f0e8","#d4c8b8","#c9b8a0","#fff8f0"] },
   owl:    { baseSpeed: 70, friendly: true,  flee: true,  sizeMul: 1.05, color: "#c4a882", abilityCd: 13, elem: "Wind", coats:["#c4a882","#a89070","#e8d5b7","#8b7355"] },
   snake:  { baseSpeed: 68, friendly: false, flee: false, sizeMul: 1.10, color: "#5cb85c", abilityCd: 14, elem: "Poison", coats:["#5cb85c","#3a8a40","#7ec850","#2d6a30"] },
@@ -563,7 +564,7 @@ function randomWildSpecies(speciesList=WILD_SPECIES){
   const list=(speciesList&&speciesList.length?speciesList:WILD_SPECIES);
   return weighted(list.map(v=>({v,w:RARITY_WILD_WEIGHT[animalRarity(v)]||1})));
 }
-const WILD_SPECIES = ["fox","wolf","bear","cat","dog","seal","rabbit","owl","snake","deer","boar","saber","clouded","fennec","queenbee","workerbee","dronebee","dragon"];
+const WILD_SPECIES = ["fox","wolf","bear","rhino","cat","dog","seal","rabbit","owl","snake","deer","boar","saber","clouded","fennec","queenbee","workerbee","dronebee","dragon"];
 const WILD_PREY = {
   fox:new Set(["rabbit"]), wolf:new Set(["rabbit","deer","boar"]), bear:new Set(["rabbit","deer","boar"]),
   cat:new Set(["rabbit","snake"]), dog:new Set(["rabbit"]), rabbit:new Set(), owl:new Set(["rabbit","snake"]),
@@ -572,7 +573,7 @@ const WILD_PREY = {
 };
 function wildCanPreyOn(predatorType,preyType){return !!predatorType&&!!preyType&&predatorType!==preyType&&!!WILD_PREY[predatorType]?.has(preyType);}
 // ---- Wildlife ecosystem diets ----
-const WILD_CARNIVORES=new Set(["fox","wolf","bear","snake","saber","clouded"]);
+const WILD_CARNIVORES=new Set(["fox","wolf","bear","snake","saber","clouded","rhino"]);
 const WILD_HERBIVORES=new Set(["deer","boar","rabbit","seal"]);
 const WILD_OMNIVORES=new Set(["dog","cat","owl","dragon","fennec"]);
 const WILD_HERD_SPECIES=new Set(["deer","boar"]);
@@ -1635,10 +1636,10 @@ const BIOME_ZONES={
 };
 const BIOME_ORDER=["forest","rainforest","arctic","desert","mountains"];
 const BIOME_PROFILES={
-  forest:{id:"forest",name:"Forest",species:["dog","cat","boar","fox","bear","owl","deer","wolf","saber","rabbit","snake","queenbee","workerbee","dronebee"]},
+  forest:{id:"forest",name:"Forest",species:["dog","cat","boar","fox","bear","rhino","owl","deer","wolf","saber","rabbit","snake","queenbee","workerbee","dronebee"]},
   rainforest:{id:"rainforest",name:"Rain Forest",species:["snake","dragon","clouded","saber","queenbee","workerbee","dronebee"]},
   arctic:{id:"arctic",name:"Arctic",species:["rabbit","seal"]},
-  desert:{id:"desert",name:"Desert",species:["fennec","snake","dragon","boar"]},
+  desert:{id:"desert",name:"Desert",species:["fennec","snake","dragon","boar","rhino"]},
   mountains:{id:"mountains",name:"Mountains",species:["dog","wolf","saber","queenbee","workerbee","dronebee"]},
   ocean:{id:"ocean",name:"Ocean",species:[]},
   galaxytropic:{id:"galaxytropic",name:"Galaxy Tropics",species:[]}
