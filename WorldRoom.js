@@ -1190,8 +1190,8 @@ function animalBodyPolygon(a){
   // Vipers: head at origin, body polygon trails behind facing.
   if(a.type==="snake"){
     const r=Math.max(6,Number(a.r)||18);
-    const headW=r*(stage==="baby"?0.34:0.40)*fit.head*tight;
-    const bodyW=r*(stage==="baby"?0.28:0.34)*fit.body*tight;
+    const headW=r*(stage==="baby"?0.29:0.33)*fit.head*(tight*0.90);
+    const bodyW=r*(stage==="baby"?0.245:0.285)*fit.body*(tight*0.90);
     const segs={baby:5,adult:6,boss:7,superboss:8,bigmomma:9}[stage]||6;
     const spacing=r*(stage==="baby"?0.38:0.42);
     const left=[], right=[];
@@ -1204,7 +1204,9 @@ function animalBodyPolygon(a){
       left.push([ax-ca*back-sa*w, ay-sa*back+ca*w]);
       right.push([ax-ca*back+sa*w, ay-sa*back-ca*w]);
     }
-    return left.concat(right.reverse());
+    const snakePoly=left.concat(right.reverse());
+    Object.defineProperty(snakePoly,"_snakeCollision",{value:true,enumerable:false});
+    return snakePoly;
   }
 
   const samples=animalBodyLocalSamples(a);
@@ -1276,7 +1278,7 @@ function animalBodyHeadPolygons(a){
   const whole=animalBodyPolygon(a); if(!whole||whole.length<3)return{body:[],head:[]};
   const ax=Number(a.x)||0,ay=Number(a.y)||0,ang=Number(a.angle)||0,ca=Math.cos(ang),sa=Math.sin(ang);
   let split;
-  if(a.type==="snake") split=Math.max(2,(Number(a.r)||18)*.22);
+  if(a.type==="snake") split=Math.max(1,(Number(a.r)||18)*.12);
   else if(["queenbee","workerbee","dronebee"].includes(a.type)) split=(Number(a.r)||14)*.22;
   else {
     const samples=animalBodyLocalSamples(a),d=uploadedAnimalVisibleDimensions(a.type,a.stage);
@@ -1285,10 +1287,13 @@ function animalBodyHeadPolygons(a){
       split=d.w*((back+front)*.5)*animalSleepCollisionScale(a).len*animalHitboxFit(a.type,String(a.stage||"adult")).len*.78;
     } else split=(Number(a.r)||18)*.24;
   }
-  return{
-    body:clipAnimalPolygonForward(whole,ax,ay,ca,sa,split,false),
-    head:clipAnimalPolygonForward(whole,ax,ay,ca,sa,split,true)
-  };
+  const body=clipAnimalPolygonForward(whole,ax,ay,ca,sa,split,false);
+  const head=clipAnimalPolygonForward(whole,ax,ay,ca,sa,split,true);
+  if(a.type==="snake"){
+    Object.defineProperty(body,"_snakeCollision",{value:true,enumerable:false});
+    Object.defineProperty(head,"_snakeCollision",{value:true,enumerable:false});
+  }
+  return{body,head};
 }
 function animalPolygonCollisionSamples(poly){
   if(!poly||poly.length<3)return[];
@@ -1299,8 +1304,10 @@ function animalPolygonCollisionSamples(poly){
     const p=poly[i],q=poly[(i+1)%poly.length],prev=poly[(i+poly.length-1)%poly.length];
     const edge=Math.hypot(q[0]-p[0],q[1]-p[1]);
     const prevEdge=Math.hypot(p[0]-prev[0],p[1]-prev[1]);
-    out.push({x:p[0],y:p[1],r:Math.max(2,Math.min(7,Math.min(edge,prevEdge)*.20))});
-    out.push({x:(p[0]+q[0])*.5,y:(p[1]+q[1])*.5,r:Math.max(2,Math.min(7,edge*.24))});
+    const snake=poly._snakeCollision===true;
+    const cap=snake?2.4:7, floor=snake?0.9:2;
+    out.push({x:p[0],y:p[1],r:Math.max(floor,Math.min(cap,Math.min(edge,prevEdge)*(snake?.13:.20)))});
+    out.push({x:(p[0]+q[0])*.5,y:(p[1]+q[1])*.5,r:Math.max(floor,Math.min(cap,edge*(snake?.15:.24)))});
   }
   // Interior support points prevent gaps across broad torsos and heads.
   const cx=poly.reduce((v,p)=>v+p[0],0)/poly.length,cy=poly.reduce((v,p)=>v+p[1],0)/poly.length;

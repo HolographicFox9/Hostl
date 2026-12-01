@@ -15017,18 +15017,11 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   const viperMotionProfile = creatureMotionRatios(rawRatio);
   const cadenceRatio = viperMotionProfile.cadence;
   const strideRatio = viperMotionProfile.stride;
-  // Slither is ALWAYS small. Speed only makes the wave cycle faster — never wider.
-  const moving = !(a.sleeping || layout.sleep) && rawRatio > 0.02;
-  const targetMotion = moving ? Math.min(1, 0.35 + rawRatio * 0.45) : 0;
-  const follow = 1 - Math.exp(-visualDt * (targetMotion > (a._viperMotion || 0) ? 7.0 : 4.0));
-  a._viperMotion = (a._viperMotion || 0) + (targetMotion - (a._viperMotion || 0)) * follow;
-  const motion = Math.max(0, Math.min(1, a._viperMotion || 0));
-  // Faster tail cadence only: increase phase speed without changing body width or wave amplitude.
-  a._viperPhase = (a._viperPhase || 0) + visualDt * (moving ? (2.2 + cadenceRatio * 8.4) : 0.6);
-  const phase = a._viperPhase || 0;
-  const bodyH = scale * heightMul;
-  // Fixed small amplitude (does not grow with speed/stride).
-  const amplitude = (a.sleeping || layout.sleep) ? 0 : bodyH * 0.055;
+  // No procedural side-to-side wiggle. The connected spine below still
+  // follows the snake's actual heading and naturally bends as it turns.
+  const motion = 0;
+  const phase = 0;
+  const amplitude = 0;
 
   const attackT = Math.max(0, Math.min(1, Number(a.attackAnim) || 0));
   const attackPulse = (a.sleeping || layout.sleep) ? 0 : Math.sin(attackT * Math.PI);
@@ -15044,12 +15037,6 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   try { ctx.imageSmoothingQuality = nearPlayer ? "high" : "low"; } catch (_) {}
 
   const n = partMetrics.length;
-  function lateralAt(t) {
-    // Tip moves a little more than the neck; overall stays tight on the spine.
-    const backWeight = 0.35 + (1 - t) * 0.65;
-    const primary = Math.sin(phase + t * Math.PI * 1.55);
-    return primary * amplitude * backWeight * motion;
-  }
 
   // ---- Connected spine chain (fixed bone lengths) ----
   // Head leads; every tail joint is locked to exact distance from the next joint.
@@ -15095,11 +15082,8 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   // Head is always at the animal position.
   spineW[n - 1] = { x: hx, y: hy };
 
-  // Soft lateral wave targets (won't break links — applied then re-constrained).
-  const waveAmt = amplitude * (0.35 + motion * 0.40);
-
-  // Constraint passes: always keep fixed bone lengths. Near/owned snakes get a
-  // second polish pass + wave; distant snakes stay cheap (1 pass, no wave).
+  // Constraint passes: fixed bone lengths keep every tail section connected.
+  // The spine bends from the snake's real movement/turning only; no wave is added.
   const nearCam = (typeof inView === "function") ? inView(hx, hy, 220) : true;
   const detailSpine = !!(a.owned || nearCam) && !(typeof performanceReliefActive === "function" && performanceReliefActive());
   const passes = detailSpine ? 2 : 1;
@@ -15139,14 +15123,6 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
         diff = Math.max(-maxBend, Math.min(maxBend, diff));
         const na = parentA + diff;
         dx = Math.cos(na); dy = Math.sin(na); d = 1;
-      }
-      if (pass === 0 && detailSpine && waveAmt > 0.01) {
-        const t = i / Math.max(1, n - 1);
-        const lat = lateralAt(t) * 0.18;
-        const px = -dy / d, py = dx / d;
-        dx += px * lat;
-        dy += py * lat;
-        d = Math.hypot(dx, dy) || 1;
       }
       const L = linkLen[i];
       spineW[i] = { x: lead.x + (dx / d) * L, y: lead.y + (dy / d) * L };
@@ -15267,11 +15243,11 @@ function drawUploadedViperSkin(a, img, cfg, stage) {
   const follow = 1 - Math.exp(-visualDt * (targetMotion > (a._viperMotion || 0) ? 5.8 : 3.6));
   a._viperMotion = (a._viperMotion || 0) + (targetMotion - (a._viperMotion || 0)) * follow;
 
-  // Faster snakes bend farther instead of cycling the wave faster and flickering.
-  a._viperPhase = (a._viperPhase || 0) + visualDt * (1.95 + cadenceRatio * 4.10);
-  const motion = Math.max(0, Math.min(1, a._viperMotion || 0));
-  const phase = a._viperPhase || 0;
-  const amplitude = drawH * 0.255 * motion * (0.78 + strideRatio * 0.30);
+  // No procedural slither/wiggle at any movement speed. The snake artwork
+  // stays rigid while the whole animal translates and turns normally.
+  const motion = 0;
+  const phase = 0;
+  const amplitude = 0;
 
   const left = -drawW * 0.5;
   const top = -drawH * 0.5;
@@ -15319,10 +15295,9 @@ function drawUploadedViperSkin(a, img, cfg, stage) {
   // The head stays physically locked to the neck wave every frame.
   // Its own wobble is mostly a steering rotation, so it no longer lags behind
   // or visually detaches when the body slither speeds up.
-  const wobble = Math.sin(phase * 0.82 + 0.8);
-  const headSide = wobble * drawH * 0.055 * motion;
-  const headRot = wobble * 0.205 * motion;
-  const headBob = Math.sin(phase * 0.52 + 1.4) * drawH * 0.018 * motion;
+  const headSide = 0;
+  const headRot = 0;
+  const headBob = 0;
 
   const headSrcX = img.naturalWidth * headStartFrac;
   const headSrcW = img.naturalWidth - headSrcX;
@@ -27762,22 +27737,11 @@ function drawAnimalUnsafe(a) {
   const cadenceRatio = fallbackMotionProfile.cadence;
   const strideRatio = fallbackMotionProfile.stride;
   const wag = Math.sin(a.tailPhase || 0) * (a.sleeping ? 0.05 : (0.34 + strideRatio * 0.16));
-  const slitherT = nowMs * 0.001;
-  const snakeWaveSpeed = 4.0 + cadenceRatio * 8.8;
-  const snakeWavePhase = (net.room && Number.isFinite(a._netTailPhase))
-    ? a._netTailPhase * 1.18
-    : slitherT * snakeWaveSpeed + (a.tailPhase || 0);
-  // Keep the slither subtle: a little tail motion, with the body and head
-  // following even less. The old amplitudes made the snake look overly wiggly.
-  const snakeTailSwing = (a.type === "snake" && moveRatio > 0.03)
-    ? Math.sin(snakeWavePhase) * r * (0.018 + strideRatio * 0.050)
-    : 0;
-  const snakeMidSwing = (a.type === "snake" && moveRatio > 0.03)
-    ? Math.sin(snakeWavePhase - 0.85) * r * (0.012 + strideRatio * 0.032)
-    : 0;
-  const snakeHeadSwing = (a.type === "snake" && moveRatio > 0.03)
-    ? Math.sin(snakeWavePhase - 1.55) * r * (0.006 + strideRatio * 0.018)
-    : 0;
+  // Snake fallback body has no slither animation. Its body stays aligned
+  // with its heading; the segmented Viper skin uses the connected spine path.
+  const snakeTailSwing = 0;
+  const snakeMidSwing = 0;
+  const snakeHeadSwing = 0;
 
   // ============================================================
   // Taming.io-style: TAIL → BODY → HEAD, ears at neck junction
@@ -28169,11 +28133,7 @@ function drawAnimalUnsafe(a) {
   let biteNudge = biteT * r * 0.14;
   let biteTilt = biteT * 0.18;
   let headLift = 0;
-  if (a.type === "snake" && moveRatio > 0.03) {
-    biteNudge += Math.max(0, snakeHeadSwing * 0.32);
-    biteTilt += Math.sin(snakeWavePhase * 0.78) * (0.12 + strideRatio * 0.18);
-    headLift += Math.sin(snakeWavePhase * 0.78) * r * (0.035 + strideRatio * 0.055);
-  }
+  // No movement-driven head bob or tilt for snakes; heading comes from a.angle.
   ctx.save();
   ctx.translate(biteNudge, headLift);
   ctx.rotate(biteTilt);
