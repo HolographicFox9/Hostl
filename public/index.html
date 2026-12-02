@@ -622,10 +622,11 @@
   #invBtn:hover,#craftBtn:hover,#runShopBtn:hover{background:#516751;border-color:#191e18;box-shadow:0 3px 0 #2c392c,inset 0 0 0 2px #c7a653;}
   /* Inventory */
   #invOverlay .card{max-width:400px;}
-  #runShopOverlay .card{max-width:760px;width:min(760px,94vw);}
+  #runShopOverlay .card{max-width:980px;width:min(980px,96vw);}
   .run-shop-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;}
   .run-shop-gold{padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.22);border:1px solid rgba(242,201,76,.35);color:#f2c94c;font-weight:900;}
-  .run-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:left;}
+  .run-shop-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:end;}
+  .run-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:left;min-width:0;}
   .run-shop-col{padding:12px;border-radius:14px;background:rgba(10,18,13,.52);border:1px solid rgba(240,230,200,.12);}
   .run-shop-col h3{margin:0 0 8px;color:var(--amber-bright);font-size:15px;}
   .run-shop-item{padding:10px;margin:7px 0;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);}
@@ -633,7 +634,27 @@
   .run-shop-item .title{font-weight:900;color:#f5ecd5;display:flex;justify-content:space-between;gap:8px;}
   .run-shop-item .desc{font-size:11px;opacity:.78;line-height:1.35;margin:5px 0 8px;}
   .run-shop-item button{width:100%;margin:0;padding:8px 10px;font-size:12px;}
-  @media(max-width:760px){.run-shop-grid{grid-template-columns:1fr;}#invBtn{right:12px;top:56px}#craftBtn{right:12px;top:98px}#runShopBtn{right:12px;top:140px}}
+  .run-shop-character{position:relative;width:100%;margin:0;text-align:center;}
+  .run-shop-character img{display:block;width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(0,0,0,.28));}
+  .nine-shopkeeper-stage{position:relative;width:100%;aspect-ratio:268 / 173;overflow:hidden;border:1px solid rgba(81,197,235,.30);border-radius:12px;
+    background:radial-gradient(ellipse at 52% 68%,rgba(19,100,134,.30),transparent 62%),linear-gradient(180deg,#0c192d,#040b18 76%,#02060d);
+    box-shadow:inset 0 0 28px rgba(0,0,0,.62),0 0 14px rgba(22,130,171,.12);}
+  .nine-shopkeeper-stage::before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(111,211,242,.045) 0 1px,transparent 1px 5px),linear-gradient(90deg,transparent 12%,rgba(68,176,213,.08) 12.5%,transparent 13%,transparent 87%,rgba(68,176,213,.08) 87.5%,transparent 88%);
+    box-shadow:inset 0 0 22px rgba(0,0,0,.4);}
+  #nineShopHologram{position:absolute;z-index:1;left:22.44%;top:12.61%;width:56.22%;height:80.77%;object-fit:fill;opacity:.42;mix-blend-mode:screen;
+    filter:drop-shadow(0 0 8px rgba(32,191,238,.36));animation:nine-hologram-flicker 2.8s ease-in-out infinite;}
+  #runShopOverlay:not(.show) #nineShopHologram{animation:none;}
+  #nineShopkeeperSprite{position:absolute;z-index:2;left:0;bottom:0;width:100%;height:auto;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 6px 12px rgba(0,0,0,.28));}
+  .run-shop-character figcaption{margin-top:-2px;color:#b9e8ef;font-size:11px;font-weight:800;letter-spacing:.04em;}
+  .run-shop-character.is-celebrating #nineShopkeeperSprite{filter:drop-shadow(0 0 12px rgba(95,226,255,.8)) drop-shadow(0 6px 12px rgba(0,0,0,.28));}
+  .run-shop-character.is-celebrating::before,.run-shop-character.is-celebrating::after{position:absolute;z-index:1;color:#ffe27a;font-size:24px;font-weight:1000;line-height:1;pointer-events:none;animation:nine-sale-sparkle .38s ease-in-out infinite alternate;}
+  .run-shop-character.is-celebrating::before{content:"+";left:8%;top:16%;}
+  .run-shop-character.is-celebrating::after{content:"*";right:8%;top:8%;animation-delay:.18s;}
+  @keyframes nine-sale-sparkle{from{transform:translateY(4px) scale(.72);opacity:.45}to{transform:translateY(-5px) scale(1.15);opacity:1}}
+  @keyframes nine-hologram-flicker{0%,100%{opacity:.36}48%{opacity:.50}51%{opacity:.30}53%{opacity:.44}}
+  @media(max-width:760px){.run-shop-layout{grid-template-columns:minmax(0,1fr);}.run-shop-character{width:min(250px,100%);justify-self:center;grid-row:1;}.run-shop-grid{grid-template-columns:1fr;}#invBtn{right:12px;top:56px}#craftBtn{right:12px;top:98px}#runShopBtn{right:12px;top:140px}}
+  @media(prefers-reduced-motion:reduce){#nineShopHologram{animation:none}.run-shop-character.is-celebrating::before,.run-shop-character.is-celebrating::after{animation:none}}
 
   .inv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0;}
   .inv-slot{aspect-ratio:1;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid rgba(240,230,200,0.15);
@@ -5718,7 +5739,16 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
       <div class="run-shop-gold">🟡 <span id="runShopGold">0</span></div>
     </div>
     <p class="lead">Buy and equip one Hat, one Cape, and one Armor. Everything here resets when you start a new run.</p>
-    <div class="run-shop-grid" id="runShopGrid"></div>
+    <div class="run-shop-layout">
+      <div class="run-shop-grid" id="runShopGrid"></div>
+      <figure class="run-shop-character" id="nineShopkeeperFigure">
+        <div class="nine-shopkeeper-stage">
+          <img id="nineShopHologram" src="assets/nine/nine-hologramer.svg" alt="" aria-hidden="true">
+          <img id="nineShopkeeperSprite" src="assets/nine/nine-idle-1.svg" alt="Nine, the hologram shopkeeper, sitting behind his desk">
+        </div>
+        <figcaption id="nineShopkeeperCaption" aria-live="polite">Nine is ready to help</figcaption>
+      </figure>
+    </div>
   </div>
 </div>
 
@@ -11842,7 +11872,8 @@ async function connectMultiplayer(options={}) {
     room.onMessage("petBreedResult", applyPetBreedNetworkResult);
     room.onMessage("runShopResult", (data={})=>{
       if(!data.success){banner(data.reason==="gold"?"Not enough gold":"Shop purchase failed",true);return;}
-      applyRunShopPurchase(String(data.id||""),data.gold);
+      const itemId=String(data.id||"");
+      applyRunShopPurchase(itemId,data.gold,!runShop.purchased.has(itemId));
     });
     room.onMessage("worldFx", applyWorldFx);
     room.onMessage("worldFxBatch", (items = []) => {
@@ -25168,6 +25199,101 @@ function updatePlayer(dt) {
   }
 }
 
+const NINE_SHOPKEEPER_FRAMES={
+  idle:["idle-1","idle-2","idle-3","idle-4"],
+  stare:["stare-1","stare-2","stare-3","stare-4"],
+  sleep:["sleep-3","sleep-4","sleep-5"]
+};
+let nineShopkeeperTimer=0,nineShopkeeperPhase="",nineShopkeeperFrameIndex=0;
+let nineShopkeeperPhaseEndsAt=0,nineShopkeeperNextFrameAt=0,nineShopkeeperCelebrateUntil=0;
+function nineShopkeeperReducedMotion(){
+  return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function setNineShopkeeperFrame(frame){
+  const sprite=document.getElementById("nineShopkeeperSprite");
+  if(!sprite)return;
+  const source=`assets/nine/nine-${frame}.svg`;
+  if(sprite.getAttribute("src")!==source)sprite.setAttribute("src",source);
+}
+function setNineShopkeeperCaption(text){
+  const caption=document.getElementById("nineShopkeeperCaption");
+  if(caption)caption.textContent=text;
+}
+function stopNineShopkeeper(){
+  if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
+  nineShopkeeperTimer=0;nineShopkeeperPhase="";nineShopkeeperCelebrateUntil=0;
+  const figure=document.getElementById("nineShopkeeperFigure");
+  if(figure)figure.classList.remove("is-celebrating");
+}
+function chooseNineShopkeeperPhase(now){
+  const roll=Math.random();
+  if(roll<0.14){
+    nineShopkeeperPhase="sleep";nineShopkeeperPhaseEndsAt=now+6500+Math.random()*3500;
+    setNineShopkeeperCaption("Nine is taking a quick holographic nap");
+  }else if(roll<0.42){
+    nineShopkeeperPhase="stare";nineShopkeeperPhaseEndsAt=now+2600+Math.random()*1800;
+    setNineShopkeeperCaption("Nine is watching for customers");
+  }else{
+    nineShopkeeperPhase="idle";nineShopkeeperPhaseEndsAt=now+4500+Math.random()*3000;
+    setNineShopkeeperCaption("Nine is ready to help");
+  }
+  nineShopkeeperFrameIndex=0;nineShopkeeperNextFrameAt=now;
+}
+function tickNineShopkeeper(){
+  nineShopkeeperTimer=0;
+  const overlay=document.getElementById("runShopOverlay");
+  const figure=document.getElementById("nineShopkeeperFigure");
+  if(!overlay||!figure||!overlay.classList.contains("show")){stopNineShopkeeper();return;}
+  const now=performance.now();
+  if(nineShopkeeperReducedMotion()){
+    figure.classList.remove("is-celebrating");
+    setNineShopkeeperFrame("idle-1");
+    const celebrating=nineShopkeeperCelebrateUntil>now;
+    setNineShopkeeperCaption(celebrating?"A sale! Nine celebrates your purchase":"Nine is ready to help");
+    if(celebrating)nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.min(250,nineShopkeeperCelebrateUntil-now));
+    return;
+  }
+  if(nineShopkeeperCelebrateUntil>now){
+    figure.classList.add("is-celebrating");
+    if(nineShopkeeperPhase!=="celebrate"){
+      nineShopkeeperPhase="celebrate";nineShopkeeperFrameIndex=0;nineShopkeeperNextFrameAt=0;
+      setNineShopkeeperCaption("A sale! Nine celebrates your purchase");
+    }
+    if(now>=nineShopkeeperNextFrameAt){
+      const frames=NINE_SHOPKEEPER_FRAMES.idle;
+      setNineShopkeeperFrame(frames[nineShopkeeperFrameIndex%frames.length]);
+      nineShopkeeperFrameIndex++;nineShopkeeperNextFrameAt=now+230;
+    }
+    nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(100,Math.min(230,nineShopkeeperCelebrateUntil-now)));
+    return;
+  }
+  if(nineShopkeeperPhase==="celebrate"){
+    figure.classList.remove("is-celebrating");
+    nineShopkeeperPhase="";nineShopkeeperPhaseEndsAt=0;nineShopkeeperNextFrameAt=0;
+  }
+  if(!nineShopkeeperPhase||now>=nineShopkeeperPhaseEndsAt)chooseNineShopkeeperPhase(now);
+  const frames=NINE_SHOPKEEPER_FRAMES[nineShopkeeperPhase];
+  if(now>=nineShopkeeperNextFrameAt){
+    setNineShopkeeperFrame(frames[nineShopkeeperFrameIndex%frames.length]);
+    nineShopkeeperFrameIndex++;
+    nineShopkeeperNextFrameAt=now+(nineShopkeeperPhase==="sleep"?1050:nineShopkeeperPhase==="stare"?560:680);
+  }
+  nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(100,Math.min(nineShopkeeperNextFrameAt,nineShopkeeperPhaseEndsAt)-now));
+}
+function startNineShopkeeper(){
+  stopNineShopkeeper();
+  if(nineShopkeeperReducedMotion()){setNineShopkeeperFrame("idle-1");setNineShopkeeperCaption("Nine is ready to help");return;}
+  tickNineShopkeeper();
+}
+function celebrateNineShopkeeper(){
+  const overlay=document.getElementById("runShopOverlay");
+  if(!overlay||!overlay.classList.contains("show"))return;
+  nineShopkeeperCelebrateUntil=performance.now()+1700;
+  nineShopkeeperPhase="";nineShopkeeperFrameIndex=0;nineShopkeeperNextFrameAt=0;
+  if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
+  nineShopkeeperTimer=0;
+  tickNineShopkeeper();
+}
 function buildRunShop(){
   const grid=document.getElementById("runShopGrid"), gold=document.getElementById("runShopGold");
   if(!grid)return;
@@ -25193,19 +25319,24 @@ function buildRunShop(){
 function toggleRunShop(force){
   const ov=document.getElementById("runShopOverlay");if(!ov)return;
   const open=force==null?!ov.classList.contains("show"):!!force;
-  ov.classList.toggle("show",open);if(open)buildRunShop();
+  ov.classList.toggle("show",open);
+  if(open){buildRunShop();startNineShopkeeper();}
+  else stopNineShopkeeper();
 }
-function applyRunShopPurchase(itemId,goldValue){
+function applyRunShopPurchase(itemId,goldValue,isNewPurchase=false){
   const item=RUN_SHOP_BY_ID[itemId];if(!item)return;
   runShop.purchased.add(itemId);runShop[item.cat]=itemId;
   if(Number.isFinite(Number(goldValue))){
     player.gold=Math.max(0,Number(goldValue));
     if(net.room)net.goldFloor=player.gold;
   }
-  buildRunShop();syncHud();banner(`${item.name} equipped`);
+  buildRunShop();syncHud();
+  if(isNewPurchase)celebrateNineShopkeeper();
+  banner(`${item.name} equipped`);
 }
 function buyRunShopItem(itemId){
   const item=RUN_SHOP_BY_ID[itemId];if(!item)return;
+  const isNewPurchase=!runShop.purchased.has(itemId);
   if(net.room){
     try{net.room.send("runShopBuy",{id:itemId});}catch(_){banner("Shop connection failed",true);}
     return;
@@ -25214,7 +25345,7 @@ function buyRunShopItem(itemId){
     if(player.gold<item.cost){banner(`Need ${item.cost} gold`,true);return;}
     player.gold-=item.cost;runShop.purchased.add(itemId);
   }
-  runShop[item.cat]=itemId;applyRunShopPurchase(itemId,player.gold);
+  runShop[item.cat]=itemId;applyRunShopPurchase(itemId,player.gold,isNewPurchase);
 }
 
 // ---------- HUD ----------
