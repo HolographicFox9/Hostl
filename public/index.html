@@ -635,27 +635,44 @@
   .run-shop-item .desc{font-size:11px;opacity:.78;line-height:1.35;margin:5px 0 8px;}
   .run-shop-item button{width:100%;margin:0;padding:8px 10px;font-size:12px;}
   .run-shop-character{position:relative;width:100%;margin:0;text-align:center;}
-  .run-shop-character img{display:block;width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(0,0,0,.28));}
   .nine-shopkeeper-stage{position:relative;width:100%;aspect-ratio:268 / 173;overflow:hidden;border:1px solid rgba(81,197,235,.30);border-radius:12px;
     background:radial-gradient(ellipse at 52% 68%,rgba(19,100,134,.30),transparent 62%),linear-gradient(180deg,#0c192d,#040b18 76%,#02060d);
     box-shadow:inset 0 0 28px rgba(0,0,0,.62),0 0 14px rgba(22,130,171,.12);}
   .nine-shopkeeper-stage::before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
     background:repeating-linear-gradient(0deg,rgba(111,211,242,.045) 0 1px,transparent 1px 5px),linear-gradient(90deg,transparent 12%,rgba(68,176,213,.08) 12.5%,transparent 13%,transparent 87%,rgba(68,176,213,.08) 87.5%,transparent 88%);
     box-shadow:inset 0 0 22px rgba(0,0,0,.4);}
-  #nineShopHologram{position:absolute;z-index:1;left:22.44%;top:12.61%;width:56.22%;height:80.77%;object-fit:fill;opacity:.42;mix-blend-mode:screen;
-    filter:drop-shadow(0 0 8px rgba(32,191,238,.36));animation:nine-hologram-flicker 2.8s ease-in-out infinite;}
-  #runShopOverlay:not(.show) #nineShopHologram{animation:none;}
-  #nineShopkeeperSprite{position:absolute;z-index:2;left:0;bottom:0;width:100%;height:auto;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 6px 12px rgba(0,0,0,.28));}
-  .run-shop-character figcaption{margin-top:-2px;color:#b9e8ef;font-size:11px;font-weight:800;letter-spacing:.04em;}
-  .run-shop-character.is-celebrating #nineShopkeeperSprite{filter:drop-shadow(0 0 12px rgba(95,226,255,.8)) drop-shadow(0 6px 12px rgba(0,0,0,.28));}
-  .run-shop-character.is-celebrating::before,.run-shop-character.is-celebrating::after{position:absolute;z-index:1;color:#ffe27a;font-size:24px;font-weight:1000;line-height:1;pointer-events:none;animation:nine-sale-sparkle .38s ease-in-out infinite alternate;}
-  .run-shop-character.is-celebrating::before{content:"+";left:8%;top:16%;}
-  .run-shop-character.is-celebrating::after{content:"*";right:8%;top:8%;animation-delay:.18s;}
-  @keyframes nine-sale-sparkle{from{transform:translateY(4px) scale(.72);opacity:.45}to{transform:translateY(-5px) scale(1.15);opacity:1}}
+  .nine-shopkeeper-stage img{position:absolute;display:block;inset:0;width:100%;height:100%;max-width:none;object-fit:fill;filter:none;transition:transform .24s ease,opacity .12s ease;pointer-events:none;}
+  .nine-shopkeeper-stage [data-nine-layer="hologram"]{z-index:0;left:22.44%;top:12.61%;width:56.22%;height:80.77%;opacity:.42;mix-blend-mode:screen;filter:drop-shadow(0 0 8px rgba(32,191,238,.36));animation:nine-hologram-flicker 2.8s ease-in-out infinite;}
+  .nine-shopkeeper-stage [data-nine-layer="tail"]{z-index:1;transform-origin:51% 80%;}
+  .nine-shopkeeper-stage [data-nine-layer="body"]{z-index:2;transform-origin:50% 78%;}
+  .nine-shopkeeper-stage [data-nine-layer="eyes"],.nine-shopkeeper-stage [data-nine-layer="mouth"]{z-index:3;}
+  .nine-shopkeeper-stage [data-nine-layer="arm-left"]{z-index:4;transform-origin:31% 50%;}
+  .nine-shopkeeper-stage [data-nine-layer="desk"]{z-index:5;}
+  .nine-shopkeeper-stage [data-nine-layer="arm-right"]{z-index:6;transform-origin:71% 50%;}
+  .nine-shopkeeper-stage::before{z-index:7;}
+  .nine-shopkeeper-stage[data-nine-pose="idle-1"] [data-nine-layer="tail"]{transform:rotate(-5deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-2"] [data-nine-layer="tail"]{transform:rotate(5deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-3"] [data-nine-layer="tail"]{transform:rotate(-3deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-4"] [data-nine-layer="tail"]{transform:rotate(4deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-1"] [data-nine-layer="arm-left"]{transform:rotate(-3deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-2"] [data-nine-layer="arm-right"]{transform:rotate(5deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-3"] [data-nine-layer="arm-left"]{transform:rotate(4deg);}
+  .nine-shopkeeper-stage[data-nine-pose="idle-4"] [data-nine-layer="arm-right"]{transform:rotate(-4deg);}
+  .nine-shopkeeper-stage[data-nine-pose^="stare-"] [data-nine-layer="body"]{transform:translateY(2%) scaleY(.985);}
+  .nine-shopkeeper-stage[data-nine-pose="stare-1"] [data-nine-layer="arm-right"]{transform:rotate(-5deg);}
+  .nine-shopkeeper-stage[data-nine-pose="stare-2"] [data-nine-layer="arm-left"]{transform:rotate(4deg);}
+  .nine-shopkeeper-stage[data-nine-pose="stare-3"] [data-nine-layer="tail"]{transform:rotate(-7deg);}
+  .nine-shopkeeper-stage[data-nine-pose="stare-4"] [data-nine-layer="arm-right"]{transform:rotate(4deg);}
+  .nine-shopkeeper-stage[data-nine-pose^="sleep-"] [data-nine-layer="body"]{transform:translateY(3%) rotate(-1.5deg) scaleY(.97);}
+  .nine-shopkeeper-stage[data-nine-pose^="sleep-"] [data-nine-layer="arm-left"]{transform:rotate(7deg);}
+  .nine-shopkeeper-stage[data-nine-pose^="sleep-"] [data-nine-layer="tail"]{transform:rotate(7deg);}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer="body"]{filter:drop-shadow(0 0 12px rgba(95,226,255,.82));}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer="arm-left"]{transform:rotate(-12deg);}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer="arm-right"]{transform:rotate(12deg);}
   @keyframes nine-hologram-flicker{0%,100%{opacity:.36}48%{opacity:.50}51%{opacity:.30}53%{opacity:.44}}
   @media(max-width:760px){.run-shop-layout{grid-template-columns:minmax(0,1fr);}.run-shop-character{width:min(250px,100%);justify-self:center;grid-row:1;}.run-shop-grid{grid-template-columns:1fr;}#invBtn{right:12px;top:56px}#craftBtn{right:12px;top:98px}#runShopBtn{right:12px;top:140px}}
-  @media(prefers-reduced-motion:reduce){#nineShopHologram{animation:none}.run-shop-character.is-celebrating::before,.run-shop-character.is-celebrating::after{animation:none}}
-
+  @media(prefers-reduced-motion:reduce){.nine-shopkeeper-stage [data-nine-layer="hologram"]{animation:none}.nine-shopkeeper-stage img{transition:none}}
+  #expandedShopModal .shopkeeper-panel .nine-shopkeeper-stage{position:relative;z-index:1;width:min(330px,100%);height:auto;min-height:0;aspect-ratio:268 / 173;padding:0;border:1px solid rgba(81,197,235,.30);border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 52% 68%,rgba(19,100,134,.30),transparent 62%),linear-gradient(180deg,#0c192d,#040b18 76%,#02060d);box-shadow:inset 0 0 28px rgba(0,0,0,.62),0 0 14px rgba(22,130,171,.12);}
   .inv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0;}
   .inv-slot{aspect-ratio:1;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid rgba(240,230,200,0.15);
     display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;position:relative;}
@@ -5244,6 +5261,12 @@ body.mobile-home-layout #home.home-themed .home-main-panel{
   #expandedShopModal .shopkeeper-panel .shopkeeper-placeholder .shopkeeper-icon{font-size:38px !important;}
   #materialShopGrid.rotating-material-grid{grid-template-columns:repeat(2,minmax(76px,1fr)) !important;}
 }
+@media(max-width:760px){
+  #expandedShopModal .materials-shop-layout{grid-template-columns:minmax(0,1fr) !important;}
+  #expandedShopModal .materials-left-column{grid-row:2;}
+  #expandedShopModal .shopkeeper-panel{grid-row:1;min-height:0 !important;padding:8px !important;}
+  #expandedShopModal .shopkeeper-panel .nine-shopkeeper-stage{width:min(280px,100%);}
+}
 </style>
 
 <style id="hostl-game645-shop-hover-reveal-fix">
@@ -5741,12 +5764,8 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
     <p class="lead">Buy and equip one Hat, one Cape, and one Armor. Everything here resets when you start a new run.</p>
     <div class="run-shop-layout">
       <div class="run-shop-grid" id="runShopGrid"></div>
-      <figure class="run-shop-character" id="nineShopkeeperFigure">
-        <div class="nine-shopkeeper-stage">
-          <img id="nineShopHologram" src="assets/nine/nine-hologramer.svg" alt="" aria-hidden="true">
-          <img id="nineShopkeeperSprite" src="assets/nine/nine-idle-1.svg" alt="Nine, the hologram shopkeeper, sitting behind his desk">
-        </div>
-        <figcaption id="nineShopkeeperCaption" aria-live="polite">Nine is ready to help</figcaption>
+      <figure class="run-shop-character" aria-hidden="true">
+        <div class="nine-shopkeeper-stage" data-nine-stage></div>
       </figure>
     </div>
   </div>
@@ -25200,100 +25219,118 @@ function updatePlayer(dt) {
 }
 
 const NINE_SHOPKEEPER_FRAMES={
-  idle:["idle-1","idle-2","idle-3","idle-4"],
-  stare:["stare-1","stare-2","stare-3","stare-4"],
-  sleep:["sleep-3","sleep-4","sleep-5"]
+  idle:[
+    {pose:"idle-1",eyes:"open",mouth:"closed"},
+    {pose:"idle-2",eyes:"closed",mouth:"closed"},
+    {pose:"idle-3",eyes:"open",mouth:"open"},
+    {pose:"idle-4",eyes:"joyed",mouth:"closed"}
+  ],
+  stare:[
+    {pose:"stare-1",eyes:"stare",mouth:"closed"},
+    {pose:"stare-2",eyes:"stare",mouth:"open"},
+    {pose:"stare-3",eyes:"stare",mouth:"wide"},
+    {pose:"stare-4",eyes:"stare",mouth:"closed"}
+  ],
+  sleep:[
+    {pose:"sleep-3",eyes:"closed",mouth:"open"},
+    {pose:"sleep-4",eyes:"closed",mouth:"wide"},
+    {pose:"sleep-5",eyes:"closed",mouth:"closed"}
+  ]
 };
+const NINE_SHOPKEEPER_PARTS=[
+  ["hologram","hologramer"],["tail","tail"],["body","body"],["eyes","eyes-open"],
+  ["mouth","mouth-closed"],["arm-left","arm-left"],["desk","desk"],["arm-right","arm-right"]
+];
 let nineShopkeeperTimer=0,nineShopkeeperPhase="",nineShopkeeperFrameIndex=0;
-let nineShopkeeperPhaseEndsAt=0,nineShopkeeperNextFrameAt=0,nineShopkeeperCelebrateUntil=0;
+let nineShopkeeperPhaseEndsAt=0,nineShopkeeperCelebrateUntil=0;
 function nineShopkeeperReducedMotion(){
   return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
-function setNineShopkeeperFrame(frame){
-  const sprite=document.getElementById("nineShopkeeperSprite");
-  if(!sprite)return;
-  const source=`assets/nine/nine-${frame}.svg`;
-  if(sprite.getAttribute("src")!==source)sprite.setAttribute("src",source);
+function ensureNineShopkeeperStages(){
+  document.querySelectorAll("[data-nine-stage]").forEach(stage=>{
+    if(stage.childElementCount)return;
+    for(const [layer,asset] of NINE_SHOPKEEPER_PARTS){
+      const image=document.createElement("img");
+      image.dataset.nineLayer=layer;
+      image.src=`/assets/nine/nine-${asset}.svg`;
+      image.alt="";
+      image.setAttribute("aria-hidden","true");
+      stage.appendChild(image);
+    }
+    stage.dataset.ninePose="idle-1";
+  });
 }
-function setNineShopkeeperCaption(text){
-  const caption=document.getElementById("nineShopkeeperCaption");
-  if(caption)caption.textContent=text;
+function nineShopkeeperVisible(stage){
+  return !!stage.closest("#runShopOverlay.show, #expandedShopModal.on #shopPageShop.active");
+}
+function setNineShopkeeperFrame(stage,frame){
+  stage.dataset.ninePose=frame.pose;
+  for(const [part,state] of [["eyes",frame.eyes],["mouth",frame.mouth]]){
+    const image=stage.querySelector(`[data-nine-layer="${part}"]`);
+    const source=`/assets/nine/nine-${part}-${state}.svg`;
+    if(image&&image.getAttribute("src")!==source)image.setAttribute("src",source);
+  }
 }
 function stopNineShopkeeper(){
   if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
   nineShopkeeperTimer=0;nineShopkeeperPhase="";nineShopkeeperCelebrateUntil=0;
-  const figure=document.getElementById("nineShopkeeperFigure");
-  if(figure)figure.classList.remove("is-celebrating");
+  document.querySelectorAll("[data-nine-stage].is-celebrating").forEach(stage=>stage.classList.remove("is-celebrating"));
 }
 function chooseNineShopkeeperPhase(now){
   const roll=Math.random();
-  if(roll<0.14){
-    nineShopkeeperPhase="sleep";nineShopkeeperPhaseEndsAt=now+6500+Math.random()*3500;
-    setNineShopkeeperCaption("Nine is taking a quick holographic nap");
-  }else if(roll<0.42){
-    nineShopkeeperPhase="stare";nineShopkeeperPhaseEndsAt=now+2600+Math.random()*1800;
-    setNineShopkeeperCaption("Nine is watching for customers");
+  if(roll<0.18){
+    nineShopkeeperPhase="sleep";nineShopkeeperPhaseEndsAt=now+5200+Math.random()*2400;
+  }else if(roll<0.46){
+    nineShopkeeperPhase="stare";nineShopkeeperPhaseEndsAt=now+3000+Math.random()*1800;
   }else{
-    nineShopkeeperPhase="idle";nineShopkeeperPhaseEndsAt=now+4500+Math.random()*3000;
-    setNineShopkeeperCaption("Nine is ready to help");
+    nineShopkeeperPhase="idle";nineShopkeeperPhaseEndsAt=now+4600+Math.random()*2800;
   }
-  nineShopkeeperFrameIndex=0;nineShopkeeperNextFrameAt=now;
+  nineShopkeeperFrameIndex=0;
 }
 function tickNineShopkeeper(){
   nineShopkeeperTimer=0;
-  const overlay=document.getElementById("runShopOverlay");
-  const figure=document.getElementById("nineShopkeeperFigure");
-  if(!overlay||!figure||!overlay.classList.contains("show")){stopNineShopkeeper();return;}
+  ensureNineShopkeeperStages();
+  const stages=Array.from(document.querySelectorAll("[data-nine-stage]")).filter(nineShopkeeperVisible);
+  if(!stages.length){nineShopkeeperPhase="";nineShopkeeperCelebrateUntil=0;return;}
   const now=performance.now();
+  const celebrating=nineShopkeeperCelebrateUntil>now;
+  if(celebrating&&nineShopkeeperPhase!=="celebrate"){
+    nineShopkeeperPhase="celebrate";nineShopkeeperFrameIndex=0;
+  }else if(!celebrating&&nineShopkeeperPhase==="celebrate"){
+    nineShopkeeperPhase="";
+  }
+  if(nineShopkeeperPhase!=="celebrate"&&(!nineShopkeeperPhase||now>=nineShopkeeperPhaseEndsAt))chooseNineShopkeeperPhase(now);
+  const frames=NINE_SHOPKEEPER_FRAMES[nineShopkeeperPhase==="celebrate"?"idle":nineShopkeeperPhase];
+  const frame=frames[nineShopkeeperFrameIndex%frames.length];
+  for(const stage of stages){
+    setNineShopkeeperFrame(stage,frame);
+    stage.classList.toggle("is-celebrating",celebrating);
+  }
+  nineShopkeeperFrameIndex++;
   if(nineShopkeeperReducedMotion()){
-    figure.classList.remove("is-celebrating");
-    setNineShopkeeperFrame("idle-1");
-    const celebrating=nineShopkeeperCelebrateUntil>now;
-    setNineShopkeeperCaption(celebrating?"A sale! Nine celebrates your purchase":"Nine is ready to help");
-    if(celebrating)nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.min(250,nineShopkeeperCelebrateUntil-now));
+    if(celebrating)nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(1,nineShopkeeperCelebrateUntil-now+1));
     return;
   }
-  if(nineShopkeeperCelebrateUntil>now){
-    figure.classList.add("is-celebrating");
-    if(nineShopkeeperPhase!=="celebrate"){
-      nineShopkeeperPhase="celebrate";nineShopkeeperFrameIndex=0;nineShopkeeperNextFrameAt=0;
-      setNineShopkeeperCaption("A sale! Nine celebrates your purchase");
-    }
-    if(now>=nineShopkeeperNextFrameAt){
-      const frames=NINE_SHOPKEEPER_FRAMES.idle;
-      setNineShopkeeperFrame(frames[nineShopkeeperFrameIndex%frames.length]);
-      nineShopkeeperFrameIndex++;nineShopkeeperNextFrameAt=now+230;
-    }
-    nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(100,Math.min(230,nineShopkeeperCelebrateUntil-now)));
-    return;
-  }
-  if(nineShopkeeperPhase==="celebrate"){
-    figure.classList.remove("is-celebrating");
-    nineShopkeeperPhase="";nineShopkeeperPhaseEndsAt=0;nineShopkeeperNextFrameAt=0;
-  }
-  if(!nineShopkeeperPhase||now>=nineShopkeeperPhaseEndsAt)chooseNineShopkeeperPhase(now);
-  const frames=NINE_SHOPKEEPER_FRAMES[nineShopkeeperPhase];
-  if(now>=nineShopkeeperNextFrameAt){
-    setNineShopkeeperFrame(frames[nineShopkeeperFrameIndex%frames.length]);
-    nineShopkeeperFrameIndex++;
-    nineShopkeeperNextFrameAt=now+(nineShopkeeperPhase==="sleep"?1050:nineShopkeeperPhase==="stare"?560:680);
-  }
-  nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(100,Math.min(nineShopkeeperNextFrameAt,nineShopkeeperPhaseEndsAt)-now));
+  const interval=nineShopkeeperPhase==="celebrate"?150:nineShopkeeperPhase==="sleep"?820:nineShopkeeperPhase==="stare"?470:390;
+  nineShopkeeperTimer=setTimeout(tickNineShopkeeper,interval);
 }
 function startNineShopkeeper(){
-  stopNineShopkeeper();
-  if(nineShopkeeperReducedMotion()){setNineShopkeeperFrame("idle-1");setNineShopkeeperCaption("Nine is ready to help");return;}
+  ensureNineShopkeeperStages();
+  if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
+  nineShopkeeperTimer=0;
+  if(!nineShopkeeperPhase)chooseNineShopkeeperPhase(performance.now());
   tickNineShopkeeper();
 }
 function celebrateNineShopkeeper(){
-  const overlay=document.getElementById("runShopOverlay");
-  if(!overlay||!overlay.classList.contains("show"))return;
+  if(!Array.from(document.querySelectorAll("[data-nine-stage]")).some(nineShopkeeperVisible))return;
   nineShopkeeperCelebrateUntil=performance.now()+1700;
-  nineShopkeeperPhase="";nineShopkeeperFrameIndex=0;nineShopkeeperNextFrameAt=0;
+  nineShopkeeperPhase="";nineShopkeeperFrameIndex=0;
   if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
   nineShopkeeperTimer=0;
   tickNineShopkeeper();
 }
+window.startNineShopkeeper=startNineShopkeeper;
+window.celebrateNineShopkeeper=celebrateNineShopkeeper;
 function buildRunShop(){
   const grid=document.getElementById("runShopGrid"), gold=document.getElementById("runShopGold");
   if(!grid)return;
@@ -25321,7 +25358,7 @@ function toggleRunShop(force){
   const open=force==null?!ov.classList.contains("show"):!!force;
   ov.classList.toggle("show",open);
   if(open){buildRunShop();startNineShopkeeper();}
-  else stopNineShopkeeper();
+  else startNineShopkeeper();
 }
 function applyRunShopPurchase(itemId,goldValue,isNewPurchase=false){
   const item=RUN_SHOP_BY_ID[itemId];if(!item)return;
@@ -33320,6 +33357,7 @@ function openExpandedShop(page="shop") {
   document.body.classList.add("hostl-shop-open");
   document.getElementById("expandedShopModal")?.classList.add("on");
   selectShopPage(page);
+  window.startNineShopkeeper();
   syncAccountUi();
   loadRotatingShopStock(false);
 }
@@ -33327,6 +33365,7 @@ function closeExpandedShop() {
   closeMaterialDescription();
   document.getElementById("expandedShopModal")?.classList.remove("on");
   document.body.classList.remove("hostl-shop-open");
+  window.startNineShopkeeper();
 }
 function selectShopPage(page) {
   // Defensive: old cached/legacy code must never reopen Themes from inside Shop.
@@ -33336,6 +33375,7 @@ function selectShopPage(page) {
   document.querySelectorAll("#expandedShopModal .shop-page").forEach(p=>p.classList.remove("active"));
   const ids = { shop:"shopPageShop", build:"shopPageBuild", learn:"shopPageLearn", chests:"shopPageChests", codes:"shopPageCodes" };
   document.getElementById(ids[page] || "shopPageShop")?.classList.add("active");
+  window.startNineShopkeeper();
   if(page!=="shop") closeMaterialDescription();
   if (page === "codes") syncPromoCodeUi();
   if (page === "shop") loadRotatingShopStock(false); else if (page === "build" || page === "learn") renderMaterialsAndRecipes();
@@ -33574,6 +33614,7 @@ async function buyShopListing(slotId){
     showGameMessage("Purchase Failed",result.data?.error==="not_enough_cubits"?`You need ${Number(listing.price||item.price||0).toLocaleString()} Gold Cubits.`:result.data?.error==="already_purchased"?"You already bought this exact shop slot during this rotation.":"Could not buy that material."); return;
   }
   const local=rotatingShopState.listings.find(x=>x.slotId===slotId); if(local)local.purchased=true;
+  window.celebrateNineShopkeeper();
   materialDescriptionRestoreSlot=slotId;
   closeMaterialDescription();
   renderMaterialsAndRecipes();
@@ -34243,12 +34284,8 @@ syncAchievementAccountBridge();
             <p class="locked-note">The server controls the two-day rotation and daily resets, so changing your device clock cannot force an early refresh.</p>
           </aside>
         </div>
-        <aside class="shopkeeper-panel" aria-label="Shopkeeper area">
-          <div class="shopkeeper-placeholder">
-            <div class="shopkeeper-icon">🧑‍🌾</div>
-            <strong>Shopkeeper Area</strong>
-            <span>Your final shopkeeper design can replace this placeholder later.</span>
-          </div>
+        <aside class="shopkeeper-panel" aria-label="Shopkeeper">
+          <div class="nine-shopkeeper-stage" data-nine-stage aria-hidden="true"></div>
         </aside>
       </div>
     </section>
