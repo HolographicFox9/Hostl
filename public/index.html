@@ -18362,7 +18362,11 @@ function animalBodyHitboxes(a) {
   // Use the same world-space spine and per-sprite dimensions as the snake renderer.
   // The final entry is the head; every earlier entry is one individual tail part.
   if (a.type === "snake" && Array.isArray(a._viperHitParts) && a._viperHitParts.length) {
-    return a._viperHitParts.map(h => ({x:h.x, y:h.y, r:h.r}));
+    // Keep the exact segment identity so contact with the tail can bend the
+    // connected spine without translating the snake's head/root position.
+    return a._viperHitParts.map((h, partIndex) => ({
+      x:h.x, y:h.y, r:h.r, partIndex, head:!!h.head
+    }));
   }
 
   const beeCopy=copiedBeeTorsoHeadHitboxes(a);
@@ -24517,9 +24521,37 @@ function resolveSolidCollisions() {
       const playerShare = 1 - animalShare;
       player.x = clamp(player.x + nx * correction * playerShare, PLAYER_R, WORLD_W-PLAYER_R);
       player.y = clamp(player.y + ny * correction * playerShare, PLAYER_R, WORLD_H-PLAYER_R);
-      a.x = clamp(a.x - nx * correction * animalShare, 20, WORLD_W-20);
-      a.y = clamp(a.y - ny * correction * animalShare, 20, WORLD_H-20);
-      resolveAnimalWorld(a);
+
+      if (a.type === "snake" && Number.isInteger(hit.h.partIndex)
+          && Array.isArray(a._viperSpineW) && a._viperSpineW.length) {
+        // Tail/body contact bends the contacted spine joint; it must NOT move
+        // the snake entity (whose x/y are the head position). The head alone
+        // is allowed to translate the whole snake.
+        const partIndex = Math.max(0, Math.min(a._viperSpineW.length - 1, hit.h.partIndex));
+        const pushX = -nx * correction * animalShare;
+        const pushY = -ny * correction * animalShare;
+        if (hit.h.head || partIndex === a._viperSpineW.length - 1) {
+          a.x = clamp(a.x + pushX, 20, WORLD_W - 20);
+          a.y = clamp(a.y + pushY, 20, WORLD_H - 20);
+        } else {
+          const spine = a._viperSpineW;
+          const count = spine.length;
+          // Distribute a diminishing displacement into connected neighbors on
+          // both sides of the contacted segment, like pushing the middle of a rope.
+          const reach = Math.max(2, Math.min(4, Math.ceil(count * 0.42)));
+          for (let j = Math.max(0, partIndex - reach); j <= Math.min(count - 2, partIndex + reach); j++) {
+            const falloff = 1 - Math.abs(j - partIndex) / (reach + 1);
+            spine[j].x += pushX * falloff;
+            spine[j].y += pushY * falloff;
+          }
+          // The final spine point is always the head anchor.
+          spine[count - 1] = {x:Number(a.x)||0, y:Number(a.y)||0};
+        }
+      } else {
+        a.x = clamp(a.x - nx * correction * animalShare, 20, WORLD_W-20);
+        a.y = clamp(a.y - ny * correction * animalShare, 20, WORLD_H-20);
+        resolveAnimalWorld(a);
+      }
     }
   };
   resolveList(animals);
