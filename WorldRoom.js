@@ -1356,19 +1356,40 @@ function snakeCollisionParts(a){
   if(!a||a.type!=="snake")return null;
   const stage=String(a.stage||"adult"),count=({baby:6,adult:7,boss:8,superboss:9,bigmomma:10}[stage]||7);
   let parts=a._snakeCollisionParts;
+  const hx=Number(a.x)||0,hy=Number(a.y)||0,angle=Number(a.angle)||0;
+  const spacing=Math.max(3,(Number(a.r)||18)*.42);
   if(!Array.isArray(parts)||parts.length!==count){
-    const angle=Number(a.angle)||0,spacing=Math.max(3,(Number(a.r)||18)*.42);
-    parts=Array.from({length:count},(_,i)=>({x:(Number(a.x)||0)-Math.cos(angle)*spacing*(count-1-i),y:(Number(a.y)||0)-Math.sin(angle)*spacing*(count-1-i)}));
+    parts=Array.from({length:count},(_,i)=>({x:hx-Math.cos(angle)*spacing*(count-1-i),y:hy-Math.sin(angle)*spacing*(count-1-i)}));
     a._snakeCollisionParts=parts;
   }
-  // Head leads; each body/tail part remains one fixed-distance circle behind it.
-  const hx=Number(a.x)||0,hy=Number(a.y)||0,angle=Number(a.angle)||0,spacing=Math.max(3,(Number(a.r)||18)*.42);
+
+  // The head is the anchored end of a flexible chain. Every other segment
+  // keeps its own position, while neighboring segments share corrections so
+  // a push in the middle bends the spine on BOTH sides (like pushing a rope).
   parts[count-1]={x:hx,y:hy};
-  for(let i=count-2;i>=0;i--){
-    const lead=parts[i+1],cur=parts[i];let dx=cur.x-lead.x,dy=cur.y-lead.y,d=Math.hypot(dx,dy);
-    if(d<.001){dx=-Math.cos(angle);dy=-Math.sin(angle);d=1;}
-    parts[i]={x:lead.x+dx/d*spacing,y:lead.y+dy/d*spacing};
+  for(let pass=0;pass<6;pass++){
+    const reverse=(pass&1)===1;
+    for(let step=0;step<count-1;step++){
+      const i=reverse?(count-2-step):step;
+      const j=i+1,aPart=parts[i],bPart=parts[j];
+      let dx=bPart.x-aPart.x,dy=bPart.y-aPart.y,d=Math.hypot(dx,dy);
+      if(d<.001){dx=Math.cos(angle);dy=Math.sin(angle);d=1;}
+      const error=d-spacing;
+      if(Math.abs(error)<.015)continue;
+      const cx=dx/d*error,cy=dy/d*error;
+      if(j===count-1){
+        // Keep the head fixed; the body segment next to it absorbs the change.
+        aPart.x+=cx;aPart.y+=cy;
+      }else{
+        // Both connected segments move, distributing the correction like a rope.
+        aPart.x+=cx*.5;aPart.y+=cy*.5;
+        bPart.x-=cx*.5;bPart.y-=cy*.5;
+      }
+    }
+    // Re-anchor the head after each constraint pass.
+    parts[count-1]={x:hx,y:hy};
   }
+
   const r=Math.max(6,Number(a.r)||18);
   return parts.map((part,i)=>({x:part.x,y:part.y,r:Math.max(2.5,r*(i===count-1?.275:.175)),partIndex:i}));
 }
@@ -5033,9 +5054,9 @@ export class WorldRoom extends Room {
       player.x=clamp(player.x+nx*correction*playerShare,PLAYER_R,WORLD_W-PLAYER_R);
       player.y=clamp(player.y+ny*correction*playerShare,PLAYER_R,WORLD_H-PLAYER_R);
       if(obj.type==="snake"&&Number.isInteger(hit.h.partIndex)){
-        // Push the contacted snake segment itself, not the whole snake entity.
-        // The linked segment chain is then re-constrained from head to tail,
-        // allowing the bend to travel naturally along the spine.
+        // Push only the contacted segment. The linked chain constraint solver
+        // distributes the bend to neighboring segments on BOTH sides, like a
+        // rope being pushed in its middle. Only the head moves the whole entity.
         const parts=obj._snakeCollisionParts;
         const part=Array.isArray(parts)?parts[hit.h.partIndex]:null;
         if(part){
