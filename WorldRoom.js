@@ -1370,7 +1370,7 @@ function snakeCollisionParts(a){
     parts[i]={x:lead.x+dx/d*spacing,y:lead.y+dy/d*spacing};
   }
   const r=Math.max(6,Number(a.r)||18);
-  return parts.map((part,i)=>({x:part.x,y:part.y,r:Math.max(2.5,r*(i===count-1?.275:.175))}));
+  return parts.map((part,i)=>({x:part.x,y:part.y,r:Math.max(2.5,r*(i===count-1?.275:.175)),partIndex:i}));
 }
 
 function animalHitCircles(a) {
@@ -5032,9 +5032,32 @@ export class WorldRoom extends Room {
       const oldPX=player.x,oldPY=player.y;
       player.x=clamp(player.x+nx*correction*playerShare,PLAYER_R,WORLD_W-PLAYER_R);
       player.y=clamp(player.y+ny*correction*playerShare,PLAYER_R,WORLD_H-PLAYER_R);
-      obj.x=clamp(obj.x-nx*correction*animalShare,20,WORLD_W-20);
-      obj.y=clamp(obj.y-ny*correction*animalShare,20,WORLD_H-20);
-      this.resolveStatic(obj,(obj.r||18)*(isPet?.72:.68));
+      if(obj.type==="snake"&&Number.isInteger(hit.h.partIndex)){
+        // Push the contacted snake segment itself, not the whole snake entity.
+        // The linked segment chain is then re-constrained from head to tail,
+        // allowing the bend to travel naturally along the spine.
+        const parts=obj._snakeCollisionParts;
+        const part=Array.isArray(parts)?parts[hit.h.partIndex]:null;
+        if(part){
+          const pushX=-nx*correction*animalShare,pushY=-ny*correction*animalShare;
+          if(hit.h.partIndex===parts.length-1){
+            // The final part is the head, which is anchored to the entity.
+            obj.x=clamp(obj.x+pushX,20,WORLD_W-20);
+            obj.y=clamp(obj.y+pushY,20,WORLD_H-20);
+          }else{
+            part.x=clamp((Number(part.x)||0)+pushX,20,WORLD_W-20);
+            part.y=clamp((Number(part.y)||0)+pushY,20,WORLD_H-20);
+          }
+          snakeCollisionParts(obj);
+        }
+        // Keep the head anchored to its own position; only its own hitbox can
+        // move the head. Static head resolution remains small and local.
+        this.resolveStatic(obj,Math.max(5,(obj.r||18)*.24));
+      }else{
+        obj.x=clamp(obj.x-nx*correction*animalShare,20,WORLD_W-20);
+        obj.y=clamp(obj.y-ny*correction*animalShare,20,WORLD_H-20);
+        this.resolveStatic(obj,(obj.r||18)*(isPet?.72:.68));
+      }
       this.resolveStatic(player,PLAYER_R*.82);
 
       if(playerId){

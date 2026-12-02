@@ -12398,6 +12398,15 @@ window.addEventListener("keyup", e => {
 function clearHeldKeyboardInput() { keys.clear(); }
 window.addEventListener("blur", clearHeldKeyboardInput);
 document.addEventListener("visibilitychange", () => { if (document.hidden) clearHeldKeyboardInput(); });
+// Track the mouse before gameplay begins as well as during play. This means
+// the character already faces the pointer on the very first gameplay frame,
+// without requiring the player to wiggle the mouse to wake up aiming.
+window.addEventListener("pointermove", e => {
+  if (e.pointerType === "mouse" || e.pointerType === "pen") {
+    mouse.sx = e.clientX;
+    mouse.sy = e.clientY;
+  }
+});
 canvas.addEventListener("mousemove", e => { mouse.sx = e.clientX; mouse.sy = e.clientY; });
 canvas.addEventListener("mousedown", e => {
   if (e.button === 0) {
