@@ -1,9 +1,12 @@
-HOSTL SNAKE OBSTACLE-AWARE SPINE + PLAYER SEPARATION
+HOSTL SNAKE SMOOTH OBSTACLE REACTION FIX
 
 Changes:
-- The connected snake spine now checks candidate tail-joint positions against nearby solid resource hitboxes while enforcing the existing 0.66-radian bend limit.
-- When a tail joint's preferred direction is blocked, it selects the nearest legal direction with less/no overlap. If fully trapped, it selects the candidate with the least penetration and can continue reacting on later constraint passes.
-- When a maxed-out tail bend blocks the player's movement, the player receives a small additional outward separation (2.4 world units) to reduce jitter and make the barrier feel firmer.
-- The existing head-anchored spine, tail-contact bending, and maximum-bend behavior are preserved.
+- Obstacle avoidance now activates only when the normal, bend-limited spine position actually overlaps a solid resource hitbox.
+- When no obstacle is touching a tail joint, the original calculated spine angle is preserved exactly. This removes the per-frame angle-sampling that caused normal movement to look stepped/janky.
+- When a joint is blocked, it still searches legal angles within the existing maximum bend limit to find a less obstructed position.
+- The previous player pushback behavior is preserved.
 
-Validation: inline JavaScript syntax checked; ZIP integrity checked. Gameplay still needs in-game testing.
+Validation:
+- Main inline JavaScript syntax checked with Node.
+- ZIP integrity checked.
+- Gameplay still needs in-game testing.

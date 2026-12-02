@@ -15143,42 +15143,48 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
         dx = Math.cos(na); dy = Math.sin(na); d = 1;
       }
       const L = linkLen[i];
-      // A bend limit alone is not enough: without checking the world here, a
-      // constrained tail joint can be projected straight through a rock/log.
-      // Search legal angles within the existing bend limit and choose the
-      // nearest collision-free direction. If fully boxed in, choose the angle
-      // with the least penetration so the next constraint pass can react again.
+      // Only run obstacle avoidance when the normal constrained position actually
+      // overlaps a solid resource. Otherwise preserve the exact smooth spine angle;
+      // sampling angles every frame when clear caused visible stepping/jitter.
       if (spineObstacleResources.length) {
         const baseAngle = Math.atan2(dy, dx);
         const parentAngle = (i === n - 2)
           ? faceA + Math.PI
           : (i + 2 < n ? Math.atan2(lead.y - spineW[i + 2].y, lead.x - spineW[i + 2].x) : baseAngle);
         const jointRadius = Math.max(2.5, partMetrics[i].drawH * 0.31);
-        let bestAngle = baseAngle, bestOverlap = Infinity, bestDelta = Infinity;
-        const angleSteps = 16;
-        for (let sample = 0; sample <= angleSteps; sample++) {
-          const offset = -maxBend + (2 * maxBend * sample / angleSteps);
-          const testAngle = parentAngle + offset;
-          const testX = lead.x + Math.cos(testAngle) * L;
-          const testY = lead.y + Math.sin(testAngle) * L;
-          let totalOverlap = 0;
-          for (const obstacle of spineObstacleResources) {
-            const hit = deepestResourceOverlap(obstacle, testX, testY, jointRadius);
-            if (hit && hit.overlap > 0.1) totalOverlap += hit.overlap;
-          }
-          let delta = testAngle - baseAngle;
-          while (delta > Math.PI) delta -= Math.PI * 2;
-          while (delta < -Math.PI) delta += Math.PI * 2;
-          const absDelta = Math.abs(delta);
-          if (totalOverlap < bestOverlap - 0.001 ||
-              (Math.abs(totalOverlap - bestOverlap) <= 0.001 && absDelta < bestDelta)) {
-            bestOverlap = totalOverlap;
-            bestDelta = absDelta;
-            bestAngle = testAngle;
-          }
-          if (totalOverlap <= 0.1 && absDelta < 0.025) break;
+        const baseX = lead.x + Math.cos(baseAngle) * L;
+        const baseY = lead.y + Math.sin(baseAngle) * L;
+        let baseOverlap = 0;
+        for (const obstacle of spineObstacleResources) {
+          const hit = deepestResourceOverlap(obstacle, baseX, baseY, jointRadius);
+          if (hit && hit.overlap > 0.1) baseOverlap += hit.overlap;
         }
-        if (bestOverlap < Infinity) {
+
+        // A clear joint follows its normal spine calculation without interference.
+        if (baseOverlap > 0.1) {
+          let bestAngle = baseAngle, bestOverlap = baseOverlap, bestDelta = 0;
+          const angleSteps = 32;
+          for (let sample = 0; sample <= angleSteps; sample++) {
+            const offset = -maxBend + (2 * maxBend * sample / angleSteps);
+            const testAngle = parentAngle + offset;
+            const testX = lead.x + Math.cos(testAngle) * L;
+            const testY = lead.y + Math.sin(testAngle) * L;
+            let totalOverlap = 0;
+            for (const obstacle of spineObstacleResources) {
+              const hit = deepestResourceOverlap(obstacle, testX, testY, jointRadius);
+              if (hit && hit.overlap > 0.1) totalOverlap += hit.overlap;
+            }
+            let delta = testAngle - baseAngle;
+            while (delta > Math.PI) delta -= Math.PI * 2;
+            while (delta < -Math.PI) delta += Math.PI * 2;
+            const absDelta = Math.abs(delta);
+            if (totalOverlap < bestOverlap - 0.001 ||
+                (Math.abs(totalOverlap - bestOverlap) <= 0.001 && absDelta < bestDelta)) {
+              bestOverlap = totalOverlap;
+              bestDelta = absDelta;
+              bestAngle = testAngle;
+            }
+          }
           dx = Math.cos(bestAngle);
           dy = Math.sin(bestAngle);
           d = 1;
