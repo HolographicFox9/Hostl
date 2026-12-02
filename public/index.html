@@ -9329,6 +9329,7 @@ function animalHeadCopyPartCount(a){
   if(!a) return 0;
   const hits=animalBodyHitboxes(a),total=hits.length;
   if(!total)return 0;
+  if(a.type==="snake")return 1; // the snake has one distinct head sprite
   if(["queenbee","workerbee","dronebee"].includes(a.type))return 1;
   return Math.min(total,2);
 }
@@ -9365,6 +9366,7 @@ function expandCopiedAnimalParts(a,parts){
 function animalTorsoHitboxes(a){
   const hits=animalBodyHitboxes(a);
   if(!hits.length) return [];
+  if(a.type==="snake")return hits.slice(0,-1).map(h=>({...h}));
   const keep=animalTorsoHeadCopyPartCount(a), headCount=animalHeadCopyPartCount(a);
   const start=Math.max(0,hits.length-keep);
   const end=Math.max(start,hits.length-headCount);
@@ -9373,6 +9375,9 @@ function animalTorsoHitboxes(a){
 function animalTorsoHeadHitboxes(a){
   const hits=animalBodyHitboxes(a);
   if(!hits.length) return [];
+  // Snakes already have one fitted collision circle per visible sprite part.
+  // Do not expand each into paired circles; that doubles the hitbox count/size.
+  if(a.type==="snake")return hits.map(h=>({...h}));
   const keep=animalTorsoHeadCopyPartCount(a);
   return expandCopiedAnimalParts(a,hits.slice(Math.max(0,hits.length-keep)));
 }
@@ -15152,6 +15157,22 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
     spine[i].angle = ang;
   }
 
+  // Keep collision copies aligned to the exact connected-spine pieces being drawn:
+  // one small circle for the head and one for each individual tail/body sprite.
+  // This avoids the old broad multi-circle expansion that made the snake collide
+  // well before its visible head or tail actually reached an object.
+  a._viperHitParts = partMetrics.map((m, i) => {
+    const sw = spineW[i];
+    const isHead = !!m.isHead;
+    const headOffset = isHead ? (m.drawW * (0.5 - (largeStage ? 0.40 : 0.28)) - (largeStage ? m.drawW * 0.22 : m.drawW * 0.10)) : 0;
+    return {
+      x: sw.x + Math.cos(faceA) * headOffset,
+      y: sw.y + Math.sin(faceA) * headOffset,
+      r: Math.max(2.5, m.drawH * (isHead ? 0.34 : 0.31)),
+      head: isHead
+    };
+  });
+
   // Draw tip → neck first, head last on top. Centers sit on spine joints so links touch.
   for (let i = 0; i < n; i++) {
     const m = partMetrics[i];
@@ -18328,6 +18349,12 @@ function animalPolyPolyPenetration(polyA,polyB){
 }
 function animalBodyHitboxes(a) {
   if (!a) return [];
+
+  // Use the same world-space spine and per-sprite dimensions as the snake renderer.
+  // The final entry is the head; every earlier entry is one individual tail part.
+  if (a.type === "snake" && Array.isArray(a._viperHitParts) && a._viperHitParts.length) {
+    return a._viperHitParts.map(h => ({x:h.x, y:h.y, r:h.r}));
+  }
 
   const beeCopy=copiedBeeTorsoHeadHitboxes(a);
   if(beeCopy) return beeCopy;
@@ -23891,6 +23918,8 @@ function updateAnimals(dt) {
   // owned pets
   for (const p of player.pets) {
     if (p.dead) continue;
+    // Owned pets are companions, not wildlife: they never enter a sleep state.
+    p.sleeping = false;
     const _petAlwaysX=p.x,_petAlwaysY=p.y;
     const wakeRange=petFollowRangeFor(p);
     if(p.sleeping&&(movementInputActive()||dist(p.x,p.y,player.x,player.y)>wakeRange.stop))p.sleeping=false;
@@ -24152,6 +24181,43 @@ function updateAnimals(dt) {
     if (renamePetTarget && (renamePetTarget.dead || !player.pets.includes(renamePetTarget))) closePetRename();
     syncPetCards();
   }
+
+  // Movement watchdog: occasional long frames, blocked-resource early-outs, or
+  // collision resolution can leave a living creature with no displacement for
+  // several world ticks. Give it a fresh heading and a small recovery step.
+  // Wildlife may sleep; owned pets never do. Mounted pets remain player-controlled.
+  const movementWatch = (creature, isPet) => {
+    if (!creature || creature.dead || (isPet && player.riding === creature)) return;
+    if (creature.sleeping && !isPet) { creature._noMoveWatchT = 0; return; }
+    const x = Number(creature.x), y = Number(creature.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const px = Number(creature._watchMoveX), py = Number(creature._watchMoveY);
+    if (!Number.isFinite(px) || !Number.isFinite(py) || Math.hypot(x-px,y-py) > 0.18) {
+      creature._watchMoveX = x; creature._watchMoveY = y; creature._noMoveWatchT = 0; return;
+    }
+    creature._noMoveWatchT = (Number(creature._noMoveWatchT) || 0) + Math.max(0, dt);
+    if (creature._noMoveWatchT < 0.45 || dt <= 0) return;
+    creature._noMoveWatchT = 0;
+    const speed = Math.max(18, (Number(creature.speed) || 60) * (isPet ? 0.34 : 0.28));
+    const baseA = Number.isFinite(creature.angle) ? creature.angle : 0;
+    const turn = (Number(creature._watchTurnSide) || 1) * (Math.PI * 0.5);
+    creature._watchTurnSide = - (Number(creature._watchTurnSide) || 1);
+    const attempts = [baseA + turn, baseA - turn, baseA + Math.PI];
+    for (const angle of attempts) {
+      creature.angle = angle;
+      creature.x = x + Math.cos(angle) * speed * dt;
+      creature.y = y + Math.sin(angle) * speed * dt;
+      creature.x = clamp(creature.x, 20, WORLD_W - 20);
+      creature.y = clamp(creature.y, 20, WORLD_H - 20);
+      if (!isPet) keepObjectOnLandmass(creature, Math.max(22, (Number(creature.r)||18)*0.78));
+      resolveAnimalWorld(creature);
+      if (Math.hypot(creature.x-x, creature.y-y) > 0.12) break;
+      creature.x = x; creature.y = y;
+    }
+    creature._watchMoveX = creature.x; creature._watchMoveY = creature.y;
+  };
+  for (const a of animals) if (a && !a.owned) movementWatch(a, false);
+  for (const p of player.pets) movementWatch(p, true);
 
   // animal ↔ animal separation using the actual physical body hitboxes.
   // Spatial buckets keep this fast even with hundreds of animals.

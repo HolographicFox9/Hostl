@@ -1352,8 +1352,30 @@ function animalPolygonSampleCircles(a){
 }
 
 
+function snakeCollisionParts(a){
+  if(!a||a.type!=="snake")return null;
+  const stage=String(a.stage||"adult"),count=({baby:6,adult:7,boss:8,superboss:9,bigmomma:10}[stage]||7);
+  let parts=a._snakeCollisionParts;
+  if(!Array.isArray(parts)||parts.length!==count){
+    const angle=Number(a.angle)||0,spacing=Math.max(3,(Number(a.r)||18)*.42);
+    parts=Array.from({length:count},(_,i)=>({x:(Number(a.x)||0)-Math.cos(angle)*spacing*(count-1-i),y:(Number(a.y)||0)-Math.sin(angle)*spacing*(count-1-i)}));
+    a._snakeCollisionParts=parts;
+  }
+  // Head leads; each body/tail part remains one fixed-distance circle behind it.
+  const hx=Number(a.x)||0,hy=Number(a.y)||0,angle=Number(a.angle)||0,spacing=Math.max(3,(Number(a.r)||18)*.42);
+  parts[count-1]={x:hx,y:hy};
+  for(let i=count-2;i>=0;i--){
+    const lead=parts[i+1],cur=parts[i];let dx=cur.x-lead.x,dy=cur.y-lead.y,d=Math.hypot(dx,dy);
+    if(d<.001){dx=-Math.cos(angle);dy=-Math.sin(angle);d=1;}
+    parts[i]={x:lead.x+dx/d*spacing,y:lead.y+dy/d*spacing};
+  }
+  const r=Math.max(6,Number(a.r)||18);
+  return parts.map((part,i)=>({x:part.x,y:part.y,r:Math.max(2.5,r*(i===count-1?.275:.175))}));
+}
+
 function animalHitCircles(a) {
   // Body + head only. Fit scales with species + stage so collision matches the art size.
+  if(a?.type==="snake")return snakeCollisionParts(a)||[];
   const beeCopy=copiedBeeTorsoHeadCircles(a); if(beeCopy)return beeCopy;
   const ang=a?.angle||0,ca=Math.cos(ang),sa=Math.sin(ang);
   const stage=String(a?.stage||"adult");
@@ -1396,6 +1418,8 @@ function animalPolyPolyPenetration(polyA,polyB){
   return best;
 }
 function animalPhysicalCirclesBase(a){
+  // Snakes use exactly one fitted circle per visible head/body segment.
+  if(a?.type==="snake")return animalHitCircles(a).map(h=>({...h}));
   // Physical blocking is the union of two independently shaped polygons:
   // torso/body and head. The snout attack zone is never included here.
   if(!a)return[];
@@ -1420,6 +1444,7 @@ function animalHeadCopyPartCount(a){
   if(!a)return 0;
   const hits=animalHitCircles(a),total=hits.length;
   if(!total)return 0;
+  if(a.type==="snake")return 1;
   if(["queenbee","workerbee","dronebee"].includes(a.type))return 1;
   // Last samples are the explicit head circles for every species.
   return Math.min(total,2);
@@ -1448,6 +1473,7 @@ function expandCopiedAnimalParts(a,parts){const out=[];for(const h of parts||[])
 function animalTorsoCircles(a){
   const hits=animalHitCircles(a);
   if(!hits.length)return[];
+  if(a.type==="snake")return hits.slice(0,-1).map(h=>({...h}));
   const keep=animalTorsoHeadCopyPartCount(a), headCount=animalHeadCopyPartCount(a);
   const start=Math.max(0,hits.length-keep),end=Math.max(start,hits.length-headCount);
   return expandCopiedAnimalParts(a,hits.slice(start,end));
@@ -1455,6 +1481,7 @@ function animalTorsoCircles(a){
 function animalTorsoHeadCircles(a){
   const hits=animalHitCircles(a);
   if(!hits.length)return[];
+  if(a.type==="snake")return hits.map(h=>({...h}));
   const keep=animalTorsoHeadCopyPartCount(a);
   return expandCopiedAnimalParts(a,hits.slice(Math.max(0,hits.length-keep)));
 }
@@ -1484,6 +1511,7 @@ function animalFaceGeometry(a){
 function animalSolidHeadGeometry(a){const hs=animalSolidHeadGeometries(a);if(!hs.length)return null;return hs.reduce((best,h)=>!best||h.r>best.r?h:best,null);}
 function animalTargetDamageCircles(ref,target){
   if(!target)return[];
+  if(target.type==="snake"&&target.stage)return animalHitCircles(target).map(h=>({...h}));
   if(ref?.kind==="animal"||ref?.kind==="pet"){
     // Damage against animals uses body+head polygon samples (no tail).
     const samples=animalPolygonSampleCircles(target);
@@ -4957,6 +4985,22 @@ export class WorldRoom extends Room {
       }
       this.carryEverythingTouchedByAnimal(id,a,a.x-moveStartX,a.y-moveStartY);
     }
+    // Catch awake wildlife that took an early-return path (home-biome/ecosystem
+    // updates) or was pinned by a static collision. Nearby creatures recover by
+    // turning and taking a small swept step; sleeping wildlife remains still.
+    for(const[id,a]of this.state.animals){
+      if(!a||a.dead||a.hp<=0||a.sleeping||!this.hasNearbyPlayerOrPet(a.x,a.y,1250))continue;
+      const x=Number(a.x)||0,y=Number(a.y)||0,px=Number(a._watchX),py=Number(a._watchY);
+      if(!Number.isFinite(px)||!Number.isFinite(py)||dist(x,y,px,py)>.22){a._watchX=x;a._watchY=y;a._watchT=0;continue;}
+      a._watchT=(Number(a._watchT)||0)+dt;if(a._watchT<.5)continue;a._watchT=0;
+      const base=Number(a.angle)||0,side=(Number(a._watchSide)||1);a._watchSide=-side;
+      for(const ang of [base+side*1.25,base-side*1.25,base+Math.PI]){
+        a.angle=ang;this.moveCreatureSwept(a,Math.max(18,(Number(a.speed)||60)*.32),dt);this.resolveStatic(a,(a.r||18)*.68);
+        if(dist(x,y,a.x,a.y)>.15)break;
+        a.x=x;a.y=y;
+      }
+      a._watchX=a.x;a._watchY=a.y;
+    }
   }
 
   applyPlayerCreaturePushes(){
@@ -5428,6 +5472,8 @@ export class WorldRoom extends Room {
   updatePets(dt){
     for(const[id,p]of this.state.pets){
       if(p.dead)continue;
+      // Owned pets are always awake; sleeping is reserved for wild animals.
+      p.sleeping=false;
       const _petAlwaysX=p.x,_petAlwaysY=p.y;
       p.abilityCd=Math.max(0,p.abilityCd-dt);
       p.atkCd=Math.max(0,p.atkCd-dt);
@@ -5722,6 +5768,22 @@ export class WorldRoom extends Room {
       p.x=clamp(p.x,20,WORLD_W-20);
       p.y=clamp(p.y,20,WORLD_H-20);
       this.resolveStatic(p,p.r*.72);
+      if(owner.ridingPetId!==id){
+        const moved=dist(_petAlwaysX,_petAlwaysY,p.x,p.y);
+        if(moved>.22){p._watchX=p.x;p._watchY=p.y;p._watchT=0;}
+        else{
+          p._watchT=(Number(p._watchT)||0)+dt;
+          if(p._watchT>=.5&&dt>0){
+            p._watchT=0;const base=Number(p.angle)||0,side=(Number(p._watchSide)||1);p._watchSide=-side;
+            for(const ang of [base+side*1.2,base-side*1.2,base+Math.PI]){
+              p.angle=ang;this.moveCreatureSwept(p,Math.max(18,(Number(p.speed)||60)*.34),dt);this.resolveStatic(p,p.r*.72);
+              if(dist(_petAlwaysX,_petAlwaysY,p.x,p.y)>.15)break;
+              p.x=_petAlwaysX;p.y=_petAlwaysY;
+            }
+            p._watchX=p.x;p._watchY=p.y;
+          }
+        }
+      }
     }
 
     for(const[id,left]of this.petDeathTimers){
