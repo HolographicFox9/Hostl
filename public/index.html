@@ -641,12 +641,29 @@
   .nine-shopkeeper-stage::before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
     background:repeating-linear-gradient(0deg,rgba(111,211,242,.045) 0 1px,transparent 1px 5px),linear-gradient(90deg,transparent 12%,rgba(68,176,213,.08) 12.5%,transparent 13%,transparent 87%,rgba(68,176,213,.08) 87.5%,transparent 88%);
     box-shadow:inset 0 0 22px rgba(0,0,0,.4);}
-  .nine-shopkeeper-stage img{position:absolute;display:block;inset:0;width:100%;height:100%;max-width:none;object-fit:fill;filter:none;transition:transform .24s ease,opacity .12s ease;pointer-events:none;}
-  .nine-shopkeeper-stage [data-nine-layer="frame"]{z-index:2;}
+  .nine-shopkeeper-stage img{position:absolute;display:none;inset:0;width:100%;height:100%;max-width:none;object-fit:fill;filter:none;transition:transform .24s ease,opacity .12s ease;pointer-events:none;}
+  .nine-shopkeeper-stage [data-nine-layer="frame"]{display:block;z-index:2;}
+  .nine-shopkeeper-stage [data-nine-layer^="celebration-"]{inset:auto;left:24.27%;top:4.1%;width:45.5%;height:89.5%;object-fit:fill;}
+  .nine-shopkeeper-stage [data-nine-layer="celebration-body"]{z-index:2;}
+  .nine-shopkeeper-stage [data-nine-layer^="celebration-arm-"]{z-index:3;}
+  .nine-shopkeeper-stage [data-nine-layer="celebration-arm-left"]{transform-origin:40% 56%;}
+  .nine-shopkeeper-stage [data-nine-layer="celebration-arm-right"]{transform-origin:74% 56%;}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer="frame"]{display:none;}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer^="celebration-"]{display:block;}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer="celebration-arm-left"]{animation:nine-arm-wave-left .36s ease-in-out 5;}
+  .nine-shopkeeper-stage.is-celebrating [data-nine-layer="celebration-arm-right"]{animation:nine-arm-wave-right .36s ease-in-out 5;}
+  @keyframes nine-arm-wave-left{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}50%{transform:rotate(5deg)}75%{transform:rotate(11deg)}}
+  @keyframes nine-arm-wave-right{0%,100%{transform:rotate(0deg)}25%{transform:rotate(10deg)}50%{transform:rotate(-5deg)}75%{transform:rotate(-11deg)}}
+  .nine-shopkeeper-stage[data-nine-motion="breathe"] [data-nine-layer="frame"]{animation:nine-idle-breathe 2.4s ease-in-out infinite;}
+  .nine-shopkeeper-stage[data-nine-motion="sway"] [data-nine-layer="frame"]{animation:nine-idle-sway 3s ease-in-out infinite;}
+  .nine-shopkeeper-stage[data-nine-motion="glance"] [data-nine-layer="frame"]{animation:nine-idle-glance 2.8s ease-in-out infinite;}
+  @keyframes nine-idle-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.5%) scale(1.006)}}
+  @keyframes nine-idle-sway{0%,100%{transform:rotate(0deg)}35%{transform:rotate(-1deg)}70%{transform:rotate(.8deg)}}
+  @keyframes nine-idle-glance{0%,100%{transform:translateX(0)}30%{transform:translateX(1.2%)}60%{transform:translateX(-.6%)}}
   .nine-shopkeeper-stage::before{z-index:7;}
   .nine-shopkeeper-stage.is-celebrating [data-nine-layer="frame"]{filter:drop-shadow(0 0 12px rgba(95,226,255,.82));}
   @media(max-width:760px){.run-shop-layout{grid-template-columns:minmax(0,1fr);}.run-shop-character{width:min(250px,100%);justify-self:center;grid-row:1;}.run-shop-grid{grid-template-columns:1fr;}#invBtn{right:12px;top:56px}#craftBtn{right:12px;top:98px}#runShopBtn{right:12px;top:140px}}
-  @media(prefers-reduced-motion:reduce){.nine-shopkeeper-stage img{transition:none}}
+  @media(prefers-reduced-motion:reduce){.nine-shopkeeper-stage img{transition:none;animation:none !important}}
   #expandedShopModal .shopkeeper-panel .nine-shopkeeper-stage{position:relative;z-index:1;width:min(330px,100%);height:auto;min-height:0;aspect-ratio:268 / 173;padding:0;border:1px solid rgba(81,197,235,.30);border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 52% 68%,rgba(19,100,134,.30),transparent 62%),linear-gradient(180deg,#0c192d,#040b18 76%,#02060d);box-shadow:inset 0 0 28px rgba(0,0,0,.62),0 0 14px rgba(22,130,171,.12);}
   .inv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0;}
   .inv-slot{aspect-ratio:1;border-radius:8px;background:rgba(0,0,0,0.3);border:1px solid rgba(240,230,200,0.15);
@@ -25212,16 +25229,38 @@ const NINE_SHOPKEEPER_FRAMES={
     {pose:"sleep-5",asset:"sleep-5"}
   ]
 };
-const NINE_SHOPKEEPER_PARTS=[["frame","idle-1"]];
-let nineShopkeeperTimer=0,nineShopkeeperPhase="",nineShopkeeperFrameIndex=0;
-let nineShopkeeperPhaseEndsAt=0,nineShopkeeperCelebrateUntil=0;
+const NINE_SHOPKEEPER_ACTIONS=[
+  {name:"idle",frames:NINE_SHOPKEEPER_FRAMES.idle,motion:"none"},
+  {name:"idle-breathe",frames:NINE_SHOPKEEPER_FRAMES.idle,motion:"breathe"},
+  {name:"idle-sway",frames:NINE_SHOPKEEPER_FRAMES.idle,motion:"sway"},
+  {name:"idle-glance",frames:[
+    NINE_SHOPKEEPER_FRAMES.idle[0],NINE_SHOPKEEPER_FRAMES.idle[1],
+    NINE_SHOPKEEPER_FRAMES.stare[0],NINE_SHOPKEEPER_FRAMES.stare[1],
+    NINE_SHOPKEEPER_FRAMES.idle[2],NINE_SHOPKEEPER_FRAMES.idle[3]
+  ],motion:"glance"},
+  {name:"stare",frames:NINE_SHOPKEEPER_FRAMES.stare,motion:"none"},
+  {name:"sleep",frames:NINE_SHOPKEEPER_FRAMES.sleep,motion:"none"}
+];
+const NINE_SHOPKEEPER_FRAME_MS=90;
+const NINE_SHOPKEEPER_MIN_REPEATS=5;
+const NINE_SHOPKEEPER_REPEAT_RANGE=6;
+const NINE_SHOPKEEPER_CELEBRATE_MS=NINE_SHOPKEEPER_FRAMES.idle.length*NINE_SHOPKEEPER_FRAME_MS*NINE_SHOPKEEPER_MIN_REPEATS;
+let nineShopkeeperTimer=0,nineShopkeeperAction=null,nineShopkeeperFrameIndex=0;
+let nineShopkeeperActionLoops=0,nineShopkeeperActionRepeatCount=NINE_SHOPKEEPER_MIN_REPEATS;
+let nineShopkeeperCelebrateUntil=0;
 function nineShopkeeperReducedMotion(){
   return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 function ensureNineShopkeeperStages(){
   document.querySelectorAll("[data-nine-stage]").forEach(stage=>{
-    if(stage.childElementCount)return;
-    for(const [layer,asset] of NINE_SHOPKEEPER_PARTS){
+    const parts=[
+      ["frame","idle-1"],
+      ["celebration-body","celebration-body"],
+      ["celebration-arm-left","celebration-arm-left"],
+      ["celebration-arm-right","celebration-arm-right"]
+    ];
+    for(const [layer,asset] of parts){
+      if(stage.querySelector(`[data-nine-layer="${layer}"]`))continue;
       const image=document.createElement("img");
       image.dataset.nineLayer=layer;
       image.src=`/assets/nine/nine-${asset}.svg`;
@@ -25235,66 +25274,86 @@ function ensureNineShopkeeperStages(){
 function nineShopkeeperVisible(stage){
   return !!stage.closest("#runShopOverlay.show, #expandedShopModal.on #shopPageShop.active");
 }
-function setNineShopkeeperFrame(stage,frame){
+function setNineShopkeeperFrame(stage,frame,motion){
   stage.dataset.ninePose=frame.pose;
+  stage.dataset.nineMotion=motion;
   const image=stage.querySelector('[data-nine-layer="frame"]');
   const source=`/assets/nine/nine-${frame.asset}.svg`;
   if(image&&image.getAttribute("src")!==source)image.setAttribute("src",source);
 }
 function stopNineShopkeeper(){
   if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
-  nineShopkeeperTimer=0;nineShopkeeperPhase="";nineShopkeeperCelebrateUntil=0;
+  nineShopkeeperTimer=0;nineShopkeeperAction=null;nineShopkeeperCelebrateUntil=0;
+  nineShopkeeperFrameIndex=0;nineShopkeeperActionLoops=0;
   document.querySelectorAll("[data-nine-stage].is-celebrating").forEach(stage=>stage.classList.remove("is-celebrating"));
 }
-function chooseNineShopkeeperPhase(now){
-  const roll=Math.random();
-  if(roll<0.18){
-    nineShopkeeperPhase="sleep";nineShopkeeperPhaseEndsAt=now+5200+Math.random()*2400;
-  }else if(roll<0.46){
-    nineShopkeeperPhase="stare";nineShopkeeperPhaseEndsAt=now+3000+Math.random()*1800;
-  }else{
-    nineShopkeeperPhase="idle";nineShopkeeperPhaseEndsAt=now+4600+Math.random()*2800;
-  }
+function chooseNineShopkeeperAction(){
+  const choices=NINE_SHOPKEEPER_ACTIONS.filter(action=>!nineShopkeeperAction||action.name!==nineShopkeeperAction.name);
+  nineShopkeeperAction=choices[Math.floor(Math.random()*choices.length)];
+  nineShopkeeperActionRepeatCount=NINE_SHOPKEEPER_MIN_REPEATS+Math.floor(Math.random()*NINE_SHOPKEEPER_REPEAT_RANGE);
+  nineShopkeeperActionLoops=0;
   nineShopkeeperFrameIndex=0;
 }
 function tickNineShopkeeper(){
   nineShopkeeperTimer=0;
   ensureNineShopkeeperStages();
   const stages=Array.from(document.querySelectorAll("[data-nine-stage]")).filter(nineShopkeeperVisible);
-  if(!stages.length){nineShopkeeperPhase="";nineShopkeeperCelebrateUntil=0;return;}
-  const now=performance.now();
-  const celebrating=nineShopkeeperCelebrateUntil>now;
-  if(celebrating&&nineShopkeeperPhase!=="celebrate"){
-    nineShopkeeperPhase="celebrate";nineShopkeeperFrameIndex=0;
-  }else if(!celebrating&&nineShopkeeperPhase==="celebrate"){
-    nineShopkeeperPhase="";
-  }
-  if(nineShopkeeperPhase!=="celebrate"&&(!nineShopkeeperPhase||now>=nineShopkeeperPhaseEndsAt))chooseNineShopkeeperPhase(now);
-  const frames=NINE_SHOPKEEPER_FRAMES[nineShopkeeperPhase==="celebrate"?"idle":nineShopkeeperPhase];
-  const frame=frames[nineShopkeeperFrameIndex%frames.length];
-  for(const stage of stages){
-    setNineShopkeeperFrame(stage,frame);
-    stage.classList.toggle("is-celebrating",celebrating);
-  }
-  nineShopkeeperFrameIndex++;
-  if(nineShopkeeperReducedMotion()){
-    if(celebrating)nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(1,nineShopkeeperCelebrateUntil-now+1));
+  if(!stages.length){
+    nineShopkeeperAction=null;nineShopkeeperCelebrateUntil=0;
+    document.querySelectorAll("[data-nine-stage].is-celebrating").forEach(stage=>stage.classList.remove("is-celebrating"));
     return;
   }
-  const interval=nineShopkeeperPhase==="celebrate"?150:nineShopkeeperPhase==="sleep"?820:nineShopkeeperPhase==="stare"?470:390;
-  nineShopkeeperTimer=setTimeout(tickNineShopkeeper,interval);
+  const now=performance.now();
+  const celebrating=nineShopkeeperCelebrateUntil>now;
+  if(!celebrating&&nineShopkeeperCelebrateUntil){
+    nineShopkeeperCelebrateUntil=0;
+    nineShopkeeperAction=null;
+  }
+  if(nineShopkeeperReducedMotion()){
+    if(celebrating){
+      for(const stage of stages)stage.classList.add("is-celebrating");
+      nineShopkeeperTimer=setTimeout(tickNineShopkeeper,Math.max(1,nineShopkeeperCelebrateUntil-now));
+    }else{
+      if(!nineShopkeeperAction)chooseNineShopkeeperAction();
+      for(const stage of stages){
+        stage.classList.remove("is-celebrating");
+        setNineShopkeeperFrame(stage,nineShopkeeperAction.frames[0],nineShopkeeperAction.motion);
+      }
+    }
+    return;
+  }
+  if(celebrating){
+    for(const stage of stages){
+      stage.dataset.ninePose="celebrate";
+      stage.dataset.nineMotion="none";
+      stage.classList.add("is-celebrating");
+    }
+  }else{
+    if(!nineShopkeeperAction)chooseNineShopkeeperAction();
+    const frame=nineShopkeeperAction.frames[nineShopkeeperFrameIndex];
+    for(const stage of stages){
+      stage.classList.remove("is-celebrating");
+      setNineShopkeeperFrame(stage,frame,nineShopkeeperAction.motion);
+    }
+    nineShopkeeperFrameIndex++;
+    if(nineShopkeeperFrameIndex>=nineShopkeeperAction.frames.length){
+      nineShopkeeperFrameIndex=0;
+      nineShopkeeperActionLoops++;
+      if(nineShopkeeperActionLoops>=nineShopkeeperActionRepeatCount)chooseNineShopkeeperAction();
+    }
+  }
+  nineShopkeeperTimer=setTimeout(tickNineShopkeeper,NINE_SHOPKEEPER_FRAME_MS);
 }
 function startNineShopkeeper(){
   ensureNineShopkeeperStages();
-  if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
-  nineShopkeeperTimer=0;
-  if(!nineShopkeeperPhase)chooseNineShopkeeperPhase(performance.now());
+  if(nineShopkeeperTimer)return;
+  if(!nineShopkeeperAction)chooseNineShopkeeperAction();
   tickNineShopkeeper();
 }
 function celebrateNineShopkeeper(){
   if(!Array.from(document.querySelectorAll("[data-nine-stage]")).some(nineShopkeeperVisible))return;
-  nineShopkeeperCelebrateUntil=performance.now()+1700;
-  nineShopkeeperPhase="";nineShopkeeperFrameIndex=0;
+  nineShopkeeperCelebrateUntil=performance.now()+NINE_SHOPKEEPER_CELEBRATE_MS;
+  nineShopkeeperAction=null;nineShopkeeperFrameIndex=0;nineShopkeeperActionLoops=0;
   if(nineShopkeeperTimer)clearTimeout(nineShopkeeperTimer);
   nineShopkeeperTimer=0;
   tickNineShopkeeper();
