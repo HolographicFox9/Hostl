@@ -25241,9 +25241,9 @@ const NINE_SHOPKEEPER_ACTIONS=[
   {name:"stare",frames:NINE_SHOPKEEPER_FRAMES.stare,motion:"none"},
   {name:"sleep",frames:NINE_SHOPKEEPER_FRAMES.sleep,motion:"none"}
 ];
-const NINE_SHOPKEEPER_FRAME_MS=90;
-const NINE_SHOPKEEPER_MIN_REPEATS=5;
-const NINE_SHOPKEEPER_REPEAT_RANGE=6;
+const NINE_SHOPKEEPER_FRAME_MS=1000;
+const NINE_SHOPKEEPER_MIN_REPEATS=10;
+const NINE_SHOPKEEPER_REPEAT_RANGE=11;
 const NINE_SHOPKEEPER_CELEBRATE_MS=NINE_SHOPKEEPER_FRAMES.idle.length*NINE_SHOPKEEPER_FRAME_MS*NINE_SHOPKEEPER_MIN_REPEATS;
 let nineShopkeeperTimer=0,nineShopkeeperAction=null,nineShopkeeperFrameIndex=0;
 let nineShopkeeperActionLoops=0,nineShopkeeperActionRepeatCount=NINE_SHOPKEEPER_MIN_REPEATS;
