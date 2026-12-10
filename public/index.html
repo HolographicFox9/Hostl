@@ -1177,27 +1177,42 @@
   }
 
   /* Custom HOSTL scrollbars instead of browser-default scrollbars. */
-  #home,.card,.game-scroll,#chatLog,.pet-menu{
+  #home,.card,.game-scroll,#chatLog,.pet-menu,
+  #materialShopGrid.rotating-material-grid,
+  .material-owned-panel,
+  #expandedShopModal .shop-page:not(#shopPageShop).active{
     scrollbar-width:thin;
     scrollbar-color:#c18a42 rgba(7,12,10,.46);
     scrollbar-gutter:stable;
   }
-  #home::-webkit-scrollbar,.card::-webkit-scrollbar,.game-scroll::-webkit-scrollbar,#chatLog::-webkit-scrollbar,.pet-menu::-webkit-scrollbar{
-    width:12px;height:12px;
+  #home::-webkit-scrollbar,.card::-webkit-scrollbar,.game-scroll::-webkit-scrollbar,#chatLog::-webkit-scrollbar,.pet-menu::-webkit-scrollbar,
+  #materialShopGrid.rotating-material-grid::-webkit-scrollbar,
+  .material-owned-panel::-webkit-scrollbar,
+  #expandedShopModal .shop-page:not(#shopPageShop).active::-webkit-scrollbar{
+    width:11px;height:11px;
   }
-  #home::-webkit-scrollbar-track,.card::-webkit-scrollbar-track,.game-scroll::-webkit-scrollbar-track,#chatLog::-webkit-scrollbar-track,.pet-menu::-webkit-scrollbar-track{
-    background:rgba(7,12,10,.54);
+  #home::-webkit-scrollbar-track,.card::-webkit-scrollbar-track,.game-scroll::-webkit-scrollbar-track,#chatLog::-webkit-scrollbar-track,.pet-menu::-webkit-scrollbar-track,
+  #materialShopGrid.rotating-material-grid::-webkit-scrollbar-track,
+  .material-owned-panel::-webkit-scrollbar-track,
+  #expandedShopModal .shop-page:not(#shopPageShop).active::-webkit-scrollbar-track{
+    background:rgba(7,12,10,.55);
     border-radius:999px;
-    border:3px solid transparent;
-    background-clip:padding-box;
+    border:1px solid rgba(240,230,200,.08);
   }
-  #home::-webkit-scrollbar-thumb,.card::-webkit-scrollbar-thumb,.game-scroll::-webkit-scrollbar-thumb,#chatLog::-webkit-scrollbar-thumb,.pet-menu::-webkit-scrollbar-thumb{
-    background:linear-gradient(180deg,#d4a356,#9d672d);
+  #home::-webkit-scrollbar-thumb,.card::-webkit-scrollbar-thumb,.game-scroll::-webkit-scrollbar-thumb,#chatLog::-webkit-scrollbar-thumb,.pet-menu::-webkit-scrollbar-thumb,
+  #materialShopGrid.rotating-material-grid::-webkit-scrollbar-thumb,
+  .material-owned-panel::-webkit-scrollbar-thumb,
+  #expandedShopModal .shop-page:not(#shopPageShop).active::-webkit-scrollbar-thumb{
+    background:linear-gradient(180deg,#d4a25a,#9a6a2e);
     border-radius:999px;
-    border:3px solid rgba(7,12,10,.72);
+    border:2px solid rgba(7,12,10,.4);
+    box-shadow:inset 0 1px 0 rgba(255,230,180,.25);
   }
-  #home::-webkit-scrollbar-thumb:hover,.card::-webkit-scrollbar-thumb:hover,.game-scroll::-webkit-scrollbar-thumb:hover,#chatLog::-webkit-scrollbar-thumb:hover,.pet-menu::-webkit-scrollbar-thumb:hover{
-    background:linear-gradient(180deg,#e6bd70,#b37b38);
+  #home::-webkit-scrollbar-thumb:hover,.card::-webkit-scrollbar-thumb:hover,.game-scroll::-webkit-scrollbar-thumb:hover,#chatLog::-webkit-scrollbar-thumb:hover,.pet-menu::-webkit-scrollbar-thumb:hover,
+  #materialShopGrid.rotating-material-grid::-webkit-scrollbar-thumb:hover,
+  .material-owned-panel::-webkit-scrollbar-thumb:hover,
+  #expandedShopModal .shop-page:not(#shopPageShop).active::-webkit-scrollbar-thumb:hover{
+    background:linear-gradient(180deg,#e8bc74,#b07a35);
   }
 
   @media(max-width:700px){
@@ -4192,19 +4207,21 @@
   #expandedShopModal{align-items:center;justify-content:center;padding:clamp(12px,2vw,28px);}
   #expandedShopModal .expanded-shop-card{width:min(1280px,96vw);max-height:92vh;overflow:hidden;margin:0;display:flex;flex-direction:column;}
   #expandedShopModal .shop-tabs{flex:0 0 auto;}
-  #expandedShopModal .shop-page.active{min-height:0;overflow:auto;padding-right:4px;scrollbar-width:thin;}
-  .materials-shop-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,.9fr);gap:18px;align-items:stretch;}
+  #expandedShopModal .shop-page.active{min-height:0;overflow:hidden;padding-right:0;display:flex;flex-direction:column;}
+  #expandedShopModal .shop-page.active:not(#shopPageShop){overflow:auto;padding-right:4px;scrollbar-width:thin;}
+  .materials-shop-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,.9fr);gap:18px;align-items:stretch;flex:1;min-height:0;overflow:hidden;}
   .rotating-stock-panel,.material-owned-panel,.shopkeeper-panel{border:1px solid rgba(240,230,200,.16);border-radius:16px;background:rgba(0,0,0,.16);padding:13px;min-width:0;}
-  .materials-left-column{min-width:0;display:flex;flex-direction:column;gap:12px;}
+  .materials-left-column{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden;}
+  .rotating-stock-panel{min-height:0;display:flex;flex-direction:column;overflow:hidden;}
   .shopkeeper-panel{min-height:58vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;}
   .shopkeeper-panel:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 34%,rgba(244,198,95,.11),transparent 48%);pointer-events:none;}
   .shopkeeper-placeholder{position:relative;z-index:1;width:min(260px,90%);aspect-ratio:4/5;border:1px dashed rgba(244,198,95,.34);border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;background:rgba(255,255,255,.025);}
   .shopkeeper-placeholder .shopkeeper-icon{font-size:52px;line-height:1;margin-bottom:12px;}
   .shopkeeper-placeholder strong{font-size:18px;color:#ffe29a;}
   .shopkeeper-placeholder span{font-size:12px;color:#d9ccb4;margin-top:7px;line-height:1.4;}
-  .rotating-stock-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;}
+  .rotating-stock-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;flex:0 0 auto;}
   .shop-refresh-pill{font-size:12px;font-weight:900;padding:6px 9px;border-radius:999px;border:1px solid rgba(244,198,95,.35);background:rgba(244,198,95,.08);color:#ffe29a;}
-  #materialShopGrid.rotating-material-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:58vh;overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 4px 0;scrollbar-width:thin;}
+  #materialShopGrid.rotating-material-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 4px 0;scrollbar-width:thin;}
   #materialShopGrid .material-card{min-height:150px;display:flex;flex-direction:column;}
   #materialShopGrid .material-card button{margin-top:auto;width:100%;}
   #materialShopGrid .material-card.sold{opacity:.55;}
@@ -5571,22 +5588,71 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
   #expandedShopModal .shopkeeper-panel{
     min-height:390px !important;
     display:flex !important;
-    align-items:center !important;
+    align-items:flex-end !important;
     justify-content:center !important;
     overflow:hidden !important;
-    padding:14px !important;
+    /* No side padding so the SVG desk sits edge-to-edge */
+    padding:8px 0 0 !important;
+    isolation:isolate;
+    /* Cozy wooden workshop behind Nine */
     background:
-      radial-gradient(ellipse at 50% 34%,rgba(0,229,255,.13),transparent 62%),
-      color-mix(in srgb,var(--ht-panel2) 76%,transparent) !important;
+      radial-gradient(ellipse at 50% 28%,rgba(0,229,255,.16),transparent 55%),
+      radial-gradient(ellipse at 14% 92%,rgba(46,120,62,.42),transparent 42%),
+      radial-gradient(ellipse at 88% 94%,rgba(40,110,55,.38),transparent 40%),
+      linear-gradient(180deg,rgba(20,12,8,.15) 0%,rgba(10,6,4,.45) 100%),
+      repeating-linear-gradient(
+        90deg,
+        #3a2618 0px,
+        #3a2618 22px,
+        #4a3220 22px,
+        #4a3220 24px,
+        #2c1c12 24px,
+        #2c1c12 46px,
+        #4a3220 46px,
+        #4a3220 48px
+      ),
+      linear-gradient(180deg,#5a3d2a 0%,#2a1a12 55%,#1a100a 100%) !important;
   }
+  #expandedShopModal .shopkeeper-panel::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:0;
+    background:
+      /* soft shelf / desk depth */
+      linear-gradient(180deg,transparent 58%,rgba(0,0,0,.28) 72%,rgba(0,0,0,.55) 100%),
+      /* hanging plant silhouettes left */
+      radial-gradient(ellipse 18px 28px at 11% 18%,rgba(50,130,70,.55),transparent 70%),
+      radial-gradient(ellipse 14px 22px at 16% 26%,rgba(40,110,55,.45),transparent 70%),
+      /* hanging plant right */
+      radial-gradient(ellipse 16px 26px at 89% 16%,rgba(55,135,75,.5),transparent 70%),
+      radial-gradient(ellipse 12px 20px at 84% 24%,rgba(45,115,60,.4),transparent 70%),
+      /* floor plants tuck under desk edges */
+      radial-gradient(ellipse 40px 22px at 8% 96%,rgba(35,100,50,.55),transparent 70%),
+      radial-gradient(ellipse 36px 20px at 92% 97%,rgba(30,95,45,.5),transparent 70%);
+    opacity:.95;
+  }
+  #expandedShopModal .shopkeeper-panel > *{position:relative;z-index:1;}
+  /* Disable older panel :before overlays that could look like a second desk */
+  #expandedShopModal .shopkeeper-panel:before,
+  #expandedShopModal .shopkeeper-panel::before{
+    content:none !important;
+    display:none !important;
+    background:none !important;
+  }
+
   .nine-shopkeeper{
     position:relative;
-    width:min(100%,430px);
+    /* Fill the panel width — SVG desk edge-to-edge, no side gaps */
+    width:100% !important;
+    max-width:none !important;
     aspect-ratio:268 / 175;
-    margin:auto;
+    margin:0;
     isolation:isolate;
     overflow:visible;
     display:block;
+    align-self:flex-end;
     filter:drop-shadow(0 8px 12px rgba(0,0,0,.25));
   }
   .nine-shopkeeper .nine-animated-svg{
@@ -5622,6 +5688,29 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
     transform-box:fill-box;
     transform-origin:50% 96%;
     animation:nineHeadIdle 5.2s ease-in-out infinite;
+  }
+  /* Eyes + mouth always grouped with the head — only HeadAndFace transforms. */
+  #nineHeadAndFace{
+    transform-box:fill-box;
+    transform-origin:50% 96%;
+  }
+  #nineFace{
+    transform-box:fill-box;
+    transform-origin:50% 55%;
+    /* never animate face separately from head */
+    animation:none !important;
+  }
+  #nineFace > g,
+  #nineEyesOpen,#nineEyesClosed,#nineEyesJoy,#nineEyesStare,
+  #nineMouthClosed,#nineMouthOpen,#nineMouthWide{
+    transform-box:fill-box;
+    /* keep SVG translate(0,30) offsets, but no CSS transform fighting the head */
+    animation:none !important;
+  }
+  /* Head path itself should not get a separate transform either */
+  #nineHead{
+    transform-box:fill-box;
+    animation:none !important;
   }
   #nineBackRightArm,#nineBackLeftArm,#nineFrontRightArm,#nineFrontLeftArm{
     transform-box:fill-box;
@@ -5719,7 +5808,7 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
   @media(max-width:760px){
     #expandedShopModal .materials-shop-layout{grid-template-columns:1fr !important;gap:10px !important}
     #expandedShopModal .shopkeeper-panel{min-height:260px !important}
-    .nine-shopkeeper{width:min(100%,380px)}
+    .nine-shopkeeper{width:100% !important;max-width:none !important}
   }
   @media(prefers-reduced-motion:reduce){
     #nineShopkeeper *,#nineShopkeeper *::before{animation:none !important}
