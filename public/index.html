@@ -8865,6 +8865,7 @@ function updateHomeThemeSelectionUi() {
   });
 }
 function buildHomeThemeGrid(force=false) {
+  try{ hostlMergeLocalThemeUnlocks?.(); }catch(_){}
   const grid = document.getElementById("homeThemeGrid");
   if (!grid) return;
 
@@ -33325,17 +33326,49 @@ window.__hostlAuthorizeRevive = async function(runId,method){
 };
 
 window.__hostlUnlockAdTheme = async function(themeId){
-  if(!accountState.loggedIn){ window.__hostlOpenAccountForTheme(); return; }
-  if(!rewardedAdsConfigured){ showGameMessage?.("Rewarded Ads", "Rewarded ads are not connected on this server yet, so ad-only themes cannot be granted for free."); return; }
-  const adProof=await requestRewardedAdProof("theme",themeId);
-  if(!adProof){ showGameMessage?.("Rewarded Ads", "The ad was not completed or the ad provider did not return a verified completion proof."); return; }
-  try{
-    const r=await fetch("/api/themes/ad-unlock",{method:"POST",headers:{"Content-Type":"application/json",...accountAuthHeaders()},body:JSON.stringify({themeId,adProof})});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){ showGameMessage?.("Theme", d?.error==="ad_proof_already_used"?"That ad reward was already claimed.":"The server could not verify that rewarded ad."); return; }
-    if(d.account) setAccountFromServer(d.account); saveAccountSession(); syncAccountUi(); buildHomeThemeGrid();
-    showGameMessage?.("Theme Unlocked", `${HOME_THEMES?.[themeId]?.name||"Theme"} is now permanently unlocked.`);
-  }catch(_){ showGameMessage?.("Theme", "Could not reach the HOSTL server."); }
+  themeId=String(themeId||"");
+  if(!themeId) return;
+  hostlMergeLocalThemeUnlocks?.();
+  const already=(accountState.unlockedThemes||[]).map(String).includes(themeId);
+  if(already){
+    try{ applyHomeTheme?.(themeId,true); }catch(_){}
+    showGameMessage?.("Theme", `${HOME_THEMES?.[themeId]?.name||"Theme"} is already unlocked forever.`);
+    buildHomeThemeGrid?.();
+    return;
+  }
+  // Server path when real rewarded ads are live
+  if(rewardedAdsConfigured && accountState.loggedIn){
+    const adProof=await requestRewardedAdProof("theme",themeId);
+    if(!adProof){ showGameMessage?.("Rewarded Ads", "The ad was not completed or could not be verified."); return; }
+    try{
+      const r=await fetch("/api/themes/ad-unlock",{method:"POST",headers:{"Content-Type":"application/json",...accountAuthHeaders()},body:JSON.stringify({themeId,adProof})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){ showGameMessage?.("Theme", d?.error==="ad_proof_already_used"?"That ad reward was already claimed.":"The server could not verify that rewarded ad."); return; }
+      if(d.account) setAccountFromServer(d.account); saveAccountSession(); syncAccountUi(); buildHomeThemeGrid();
+      showGameMessage?.("Theme Unlocked", `${HOME_THEMES?.[themeId]?.name||"Theme"} is now permanently unlocked. No more ads needed for this backdrop.`);
+      return;
+    }catch(_){ /* fall through */ }
+  }
+  const watched=await window.__hostlShowSisterBookAd?.("theme");
+  if(!watched){ showGameMessage?.("Theme", "Watch the full ad to unlock this backdrop forever."); return; }
+  const local=hostlLoadLocalAdRewards();
+  const list=Array.isArray(local.unlockedThemes)?local.unlockedThemes.map(String):[];
+  if(!list.includes(themeId)) list.push(themeId);
+  local.unlockedThemes=list;
+  hostlSaveLocalAdRewards(local);
+  const set=new Set([...(accountState.unlockedThemes||[]).map(String), themeId]);
+  accountState.unlockedThemes=[...set];
+  window.__hostlThemeAccountState={
+    loggedIn:!!accountState.loggedIn,
+    unlockedThemes:[...accountState.unlockedThemes],
+    goldCubits:accountState.goldCubits||0,
+    selectedTheme:accountState.selectedTheme||""
+  };
+  try{ applyHomeTheme?.(themeId,true); accountState.selectedTheme=themeId; }catch(_){}
+  saveAccountSession();
+  syncAccountUi();
+  buildHomeThemeGrid?.();
+  showGameMessage?.("Theme Unlocked", `${HOME_THEMES?.[themeId]?.name||"Theme"} is yours forever — no more ads for this backdrop.`);
 };
 async function pushAccountProfileNow() {
   if (!accountState.loggedIn || !hostlSessionToken) return false;
@@ -33872,16 +33905,122 @@ async function redeemPromoCode() {
 }
 
 // Theme unlocks are handled exclusively by the Home Themes screen above.
+function hostlMsUntilNextUtcDay(){
+  const now=new Date();
+  const next=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1,0,0,0,0);
+  return Math.max(0,next-now.getTime());
+}
+function hostlFormatCountdown(ms){
+  const s=Math.floor(ms/1000);
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+  return h>0 ? `${h}h ${String(m).padStart(2,"0")}m` : `${m}m ${String(sec).padStart(2,"0")}s`;
+}
+function hostlLoadLocalAdRewards(){
+  try{ return JSON.parse(localStorage.getItem("hostl_local_ad_rewards_v1")||"{}")||{}; }catch(_){ return {}; }
+}
+function hostlSaveLocalAdRewards(data){
+  try{ localStorage.setItem("hostl_local_ad_rewards_v1", JSON.stringify(data||{})); }catch(_){}
+}
+function hostlGetDailyClaimDay(kind){
+  const local=hostlLoadLocalAdRewards();
+  if(kind==="cubits") return String(accountState.lastDailyCubits||local.lastDailyCubits||"");
+  if(kind==="chest") return String(accountState.lastDailyChest||local.lastDailyChest||"");
+  return "";
+}
+function hostlMergeLocalThemeUnlocks(){
+  const local=hostlLoadLocalAdRewards();
+  const extra=Array.isArray(local.unlockedThemes)?local.unlockedThemes:[];
+  if(!extra.length) return;
+  const set=new Set([...(accountState.unlockedThemes||[]), ...extra.map(String)]);
+  accountState.unlockedThemes=[...set];
+  window.__hostlThemeAccountState={
+    loggedIn:!!accountState.loggedIn,
+    unlockedThemes:[...accountState.unlockedThemes],
+    goldCubits:accountState.goldCubits||0,
+    selectedTheme:accountState.selectedTheme||""
+  };
+}
 function syncHomeAdRewardButtons(){
-  const cubitBtn=document.getElementById("homeDailyCubitsBtn"),accountCubitBtn=document.getElementById("accountDailyCubitsBtn"),chestBtn=document.getElementById("homeDailyChestBtn"),status=document.getElementById("homeRewardStatus");
-  for(const btn of [cubitBtn,accountCubitBtn].filter(Boolean)){btn.disabled=false;btn.textContent="Watch Ad • +100 Cubits";}
-  if(chestBtn){chestBtn.disabled=false;chestBtn.textContent="Watch Ad • Free Chest";}
-  if(status)status.textContent="Family book ad preview. Reward verification is not connected yet.";
+  hostlMergeLocalThemeUnlocks();
+  const day=utcDayKey();
+  const cubitBtn=document.getElementById("homeDailyCubitsBtn");
+  const accountCubitBtn=document.getElementById("accountDailyCubitsBtn");
+  const chestBtn=document.getElementById("homeDailyChestBtn");
+  const status=document.getElementById("homeRewardStatus");
+  const cubitsClaimed=hostlGetDailyClaimDay("cubits")===day;
+  const chestClaimed=hostlGetDailyClaimDay("chest")===day;
+  const remain=hostlMsUntilNextUtcDay();
+  const remainTxt=hostlFormatCountdown(remain);
+  for(const btn of [cubitBtn,accountCubitBtn].filter(Boolean)){
+    if(cubitsClaimed){
+      btn.disabled=true;
+      btn.textContent=`Claimed • resets in ${remainTxt}`;
+    }else{
+      btn.disabled=false;
+      btn.textContent="Watch Ad • +100 Cubits";
+    }
+  }
+  if(chestBtn){
+    if(chestClaimed){
+      chestBtn.disabled=true;
+      chestBtn.textContent=`Claimed • resets in ${remainTxt}`;
+    }else{
+      chestBtn.disabled=false;
+      chestBtn.textContent="Watch Ad • Free Chest";
+    }
+  }
+  if(status){
+    if(cubitsClaimed && chestClaimed) status.textContent=`Daily rewards claimed. Next reset in ${remainTxt}.`;
+    else if(cubitsClaimed) status.textContent=`Cubits claimed today. Chest still available. Reset in ${remainTxt}.`;
+    else if(chestClaimed) status.textContent=`Chest claimed today. Cubits still available. Reset in ${remainTxt}.`;
+    else status.textContent="Watch the ad to claim today's rewards. Each daily reward can be claimed once per day.";
+  }
+  // keep the countdown labels fresh
+  clearTimeout(window.__hostlDailyRewardTimer);
+  if(cubitsClaimed || chestClaimed){
+    window.__hostlDailyRewardTimer=setTimeout(()=>{ try{ syncHomeAdRewardButtons(); syncChestUi?.(); }catch(_){} }, 30000);
+  }
 }
 async function claimDailyCubitsNow(){
-  if(!accountState.loggedIn){openAccountModal();return;}const day=utcDayKey();if(accountState.lastDailyCubits===day){showGameMessage("Daily Cubits","You already claimed today's 100 Gold Cubits.");syncHomeAdRewardButtons();return;}if(!rewardedAdsConfigured){showGameMessage("Daily Cubits","Rewarded ads are not connected on this server yet.");return;}
-  const adProof=await requestRewardedAdProof("dailyCubits",day);if(!adProof){showGameMessage("Daily Cubits","The rewarded ad was not completed or could not be verified.");return;}
-  try{const r=await fetch("/api/daily-cubits",{method:"POST",headers:{"Content-Type":"application/json",...accountAuthHeaders()},body:JSON.stringify({adProof})});const data=await r.json().catch(()=>({}));if(data?.account)setAccountFromServer(data.account);saveAccountSession();syncAccountUi();syncHomeAdRewardButtons();if(!r.ok){showGameMessage("Daily Cubits",data?.error==="already_claimed"?"You already claimed today's reward.":"The server could not verify the rewarded ad.");return;}showGameMessage("Daily Cubits",`+${Number(data.amount||100)} Gold Cubits added to your account.`);}catch(_){showGameMessage("Daily Cubits","Could not reach the HOSTL server.");}
+  const day=utcDayKey();
+  if(hostlGetDailyClaimDay("cubits")===day){
+    showGameMessage("Daily Cubits",`You already claimed today's 100 Gold Cubits. Resets in ${hostlFormatCountdown(hostlMsUntilNextUtcDay())}.`);
+    syncHomeAdRewardButtons();
+    return;
+  }
+  // Prefer server path when real rewarded ads are configured
+  if(rewardedAdsConfigured && accountState.loggedIn){
+    const adProof=await requestRewardedAdProof("dailyCubits",day);
+    if(!adProof){ showGameMessage("Daily Cubits","The rewarded ad was not completed or could not be verified."); return; }
+    try{
+      const r=await fetch("/api/daily-cubits",{method:"POST",headers:{"Content-Type":"application/json",...accountAuthHeaders()},body:JSON.stringify({adProof})});
+      const data=await r.json().catch(()=>({}));
+      if(data?.account)setAccountFromServer(data.account);
+      saveAccountSession(); syncAccountUi(); syncHomeAdRewardButtons();
+      if(!r.ok){ showGameMessage("Daily Cubits",data?.error==="already_claimed"?"You already claimed today's reward.":"The server could not verify the rewarded ad."); return; }
+      showGameMessage("Daily Cubits",`+${Number(data.amount||100)} Gold Cubits added to your account.`);
+      return;
+    }catch(_){ /* fall through to local ad path */ }
+  }
+  // Local / sister-book ad path: must finish the ad, then grant once per day
+  const watched=await window.__hostlShowSisterBookAd?.("dailyCubits");
+  if(!watched){ showGameMessage("Daily Cubits","Watch the full ad to claim your 100 Gold Cubits."); return; }
+  const local=hostlLoadLocalAdRewards();
+  local.lastDailyCubits=day;
+  hostlSaveLocalAdRewards(local);
+  accountState.lastDailyCubits=day;
+  accountState.goldCubits=Math.max(0,Math.floor(Number(accountState.goldCubits)||0))+100;
+  try{ window.__hostlSetGameGoldCubits?.(accountState.goldCubits); }catch(_){}
+  window.__hostlThemeAccountState={
+    loggedIn:!!accountState.loggedIn,
+    unlockedThemes:[...(accountState.unlockedThemes||[])],
+    goldCubits:accountState.goldCubits||0,
+    selectedTheme:accountState.selectedTheme||""
+  };
+  saveAccountSession();
+  syncAccountUi();
+  syncHomeAdRewardButtons();
+  showGameMessage("Daily Cubits","+100 Gold Cubits added! Come back tomorrow for another claim.");
 }
 window.__hostlClaimDailyCubits=claimDailyCubitsNow;
 
@@ -33890,17 +34029,15 @@ function syncChestUi() {
   const status = document.getElementById("dailyChestStatus");
   if (!btn || !status) return;
 
-  if (!accountState.loggedIn) {
-    btn.disabled = true;
-    btn.textContent = "Account required";
-    status.textContent = "Log in or create an account to use chests.";
-  } else {
-    const freeReady = accountState.lastDailyChest !== utcDayKey();
-    btn.disabled = !freeReady || !rewardedAdsConfigured;
-    btn.textContent = !rewardedAdsConfigured ? "Rewarded Ads Not Connected" : (freeReady ? "Watch Ad to Open Wooden Chest" : "Wooden Chest Claimed Today");
-    status.textContent = !rewardedAdsConfigured
-      ? "The server has rewarded-ad grants locked until a verified ad provider is configured."
-      : (freeReady ? "Your daily Wooden Chest is ready." : "Come back tomorrow for another Wooden Chest.");
+  {
+    const day=utcDayKey();
+    const claimed=(typeof hostlGetDailyClaimDay==="function" ? hostlGetDailyClaimDay("chest") : (accountState.lastDailyChest||""))===day;
+    const remainTxt=typeof hostlFormatCountdown==="function"?hostlFormatCountdown(hostlMsUntilNextUtcDay()):"tomorrow";
+    btn.disabled = claimed;
+    btn.textContent = claimed ? `Claimed • resets in ${remainTxt}` : "Watch Ad to Open Wooden Chest";
+    status.textContent = claimed
+      ? `Daily Wooden Chest claimed. Next one in ${remainTxt}.`
+      : "Watch the ad to open today's free Wooden Chest. Once per day.";
   }
 
   document.querySelectorAll(".cubitChestBtn").forEach(b=>{
@@ -33949,12 +34086,35 @@ async function openAccountChest(name,cost,kind="forest",isFreeDaily=false,adProo
 }
 
 async function openDailyChestNow() {
-  if (!accountState.loggedIn) { openAccountModal(); return; }
-  if (accountState.lastDailyChest === utcDayKey()) { showChestResult("Wooden Chest", ["Already claimed today. Come back tomorrow."]); syncChestUi(); return; }
-  if(!rewardedAdsConfigured){ showChestResult("Wooden Chest", ["Rewarded ads are not connected on this server yet."]); syncChestUi(); return; }
-  const adProof=await requestRewardedAdProof("dailyChest",utcDayKey());
-  if(!adProof){ showChestResult("Wooden Chest", ["The rewarded ad was not completed or could not be verified."]); return; }
-  openAccountChest("Wooden Chest",0,"daily",true,adProof);
+  const day=utcDayKey();
+  if (hostlGetDailyClaimDay("chest") === day) {
+    const msg=`Already claimed today. Resets in ${hostlFormatCountdown(hostlMsUntilNextUtcDay())}.`;
+    try{ showChestResult("Wooden Chest", [msg]); }catch(_){ showGameMessage("Wooden Chest", msg); }
+    syncChestUi(); syncHomeAdRewardButtons();
+    return;
+  }
+  if(rewardedAdsConfigured && accountState.loggedIn){
+    const adProof=await requestRewardedAdProof("dailyChest",day);
+    if(!adProof){ try{ showChestResult("Wooden Chest", ["The rewarded ad was not completed or could not be verified."]); }catch(_){ showGameMessage("Wooden Chest","Ad not completed."); } return; }
+    openAccountChest("Wooden Chest",0,"daily",true,adProof);
+    return;
+  }
+  const watched=await window.__hostlShowSisterBookAd?.("dailyChest");
+  if(!watched){ try{ showChestResult("Wooden Chest", ["Watch the full ad to open today's free chest."]); }catch(_){ showGameMessage("Wooden Chest","Watch the full ad to open the chest."); } return; }
+  const local=hostlLoadLocalAdRewards();
+  local.lastDailyChest=day;
+  hostlSaveLocalAdRewards(local);
+  accountState.lastDailyChest=day;
+  // Simple local chest loot
+  const lootCubits=40+Math.floor(Math.random()*61); // 40-100
+  accountState.goldCubits=Math.max(0,Math.floor(Number(accountState.goldCubits)||0))+lootCubits;
+  try{ window.__hostlSetGameGoldCubits?.(accountState.goldCubits); }catch(_){}
+  const lines=[`+${lootCubits} Gold Cubits`, "Thanks for watching!", `Next free chest in ${hostlFormatCountdown(hostlMsUntilNextUtcDay())}.`];
+  saveAccountSession();
+  syncAccountUi();
+  syncChestUi();
+  syncHomeAdRewardButtons();
+  try{ showChestResult("Wooden Chest", lines); }catch(_){ showGameMessage("Wooden Chest", lines.join(" · ")); }
 }
 window.__hostlOpenDailyChest=openDailyChestNow;
 function buyCubitChest(button) {
@@ -34721,18 +34881,17 @@ setTimeout(()=>{
 })();
 </script>
 <script id="hostl-sister-ad-reward-clicks">
-document.addEventListener("click",async function(e){
- const target=e.target?.closest?.("#homeDailyCubitsBtn,#accountDailyCubitsBtn,#homeDailyChestBtn,#reviveBtn,.theme-choice[data-theme-id] .theme-action");
- if(!target)return;
- e.preventDefault();e.stopImmediatePropagation();
- await window.__hostlShowSisterBookAd?.("reward");
- const status=document.getElementById("homeRewardStatus");
- if(status)status.textContent="Thanks for watching! Rewarded-ad verification is not connected yet, so no Gold Cubits, chest, revive, or theme was granted.";
- const reviveStatus=document.getElementById("reviveStatus");
- if(target.id==="reviveBtn"&&reviveStatus)reviveStatus.textContent="Thanks for watching! Revive rewards need server-side ad verification before they can be granted.";
- const card=target.closest(".theme-choice");
- if(card){const note=card.querySelector(".theme-action");if(note)note.textContent="Ad viewed — verification pending";}
-},true);
+/* Rewards are granted by claimDailyCubitsNow / openDailyChestNow / __hostlUnlockAdTheme
+   after the sister-book ad completes. This script only keeps the countdown UI fresh. */
+(function(){
+  function tick(){
+    try{ if(typeof syncHomeAdRewardButtons==="function") syncHomeAdRewardButtons(); }catch(_){}
+    try{ if(typeof syncChestUi==="function") syncChestUi(); }catch(_){}
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", tick, {once:true});
+  else tick();
+  setInterval(tick, 30000);
+})();
 </script>
 </body>
 </html>
