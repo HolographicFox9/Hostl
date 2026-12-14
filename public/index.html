@@ -9090,7 +9090,7 @@ window.__hostlRefreshThemeAccess = function(){
   const guest=new Set(["forestGold","blueEmber","sunsetJungle","royalStone","mossCream","lavaNight","mintTech","oceanCoral","frostPine","desertDusk","crimsonSteel","neonArcade"]);
   const acct=new Set(["stoneElement","strawberryMilk","honeyBee","candyComet","pumpkinMoon","arcticPulse","viperwave","hologram","hacker","blackNeon","thunderStorm","auroraVale","oceanAbyss","dragonForge","celestialCrown","goldenEclipse","crystalCavern","rainyWindow","owlNight","beardedDunes","moonPetal","kemonoCamp"]);
   const owned=new Set(Array.isArray(account.unlockedThemes)?account.unlockedThemes:[]);
-  const allowed=guest.has(currentHomeTheme)||(account.loggedIn&&(acct.has(currentHomeTheme)||owned.has(currentHomeTheme)));
+  const allowed=guest.has(currentHomeTheme)||owned.has(currentHomeTheme)||(account.loggedIn&&acct.has(currentHomeTheme));
   if(!allowed) applyHomeTheme("forestGold",true); else buildHomeThemeGrid();
 };
 
@@ -33418,7 +33418,13 @@ window.__hostlUnlockAdTheme = async function(themeId){
       const r=await fetch("/api/themes/ad-unlock",{method:"POST",headers:{"Content-Type":"application/json",...accountAuthHeaders()},body:JSON.stringify({themeId,adProof})});
       const d=await r.json().catch(()=>({}));
       if(!r.ok){ showGameMessage?.("Theme", d?.error==="ad_proof_already_used"?"That ad reward was already claimed.":"The server could not verify that rewarded ad."); return; }
-      if(d.account) setAccountFromServer(d.account); saveAccountSession(); syncAccountUi(); buildHomeThemeGrid();
+      if(d.account) setAccountFromServer(d.account);
+      accountState.unlockedThemes=[...new Set([...(accountState.unlockedThemes||[]).map(String),themeId])];
+      accountState.selectedTheme=themeId;
+      window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...accountState.unlockedThemes],goldCubits:accountState.goldCubits||0,selectedTheme:themeId};
+      applyHomeTheme?.(themeId,true);
+      localStorage.setItem(HOME_THEME_STORAGE_KEY,themeId);
+      saveAccountSession(); syncAccountUi(); buildHomeThemeGrid();
       showGameMessage?.("Theme Unlocked", `${HOME_THEMES?.[themeId]?.name||"Theme"} is now permanently unlocked. No more ads needed for this backdrop.`);
       return;
     }catch(_){ /* fall through */ }
@@ -33438,7 +33444,12 @@ window.__hostlUnlockAdTheme = async function(themeId){
     goldCubits:accountState.goldCubits||0,
     selectedTheme:accountState.selectedTheme||""
   };
-  try{ applyHomeTheme?.(themeId,true); accountState.selectedTheme=themeId; }catch(_){}
+  try{
+    accountState.selectedTheme=themeId;
+    applyHomeTheme?.(themeId,true);
+    localStorage.setItem(HOME_THEME_STORAGE_KEY,themeId);
+    window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:accountState.goldCubits||0,selectedTheme:themeId};
+  }catch(_){}
   saveAccountSession();
   syncAccountUi();
   buildHomeThemeGrid?.();
@@ -35031,7 +35042,7 @@ setTimeout(()=>{
 #nineShopkeeper[data-mode="stare"] #nineFrontLeftArm {
   display: inline !important;
   transform-box: fill-box;
-  transform-origin: 50% 8%;
+  transform-origin: 50% 50% !important;
   animation: nineStareLeftPaw 0.65s ease-out forwards;
 }
 #nineShopkeeper[data-mode="stare"] #nineBackLeftArm {
@@ -35043,8 +35054,8 @@ setTimeout(()=>{
   animation: nineStareLeanOnPaw 0.65s ease-out forwards;
 }
 @keyframes nineStareLeftPaw {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(112deg); }
+  from { transform: translate(0,0) rotate(0deg); }
+  to { transform: translate(-13px,-15px) rotate(112deg); }
 }
 @keyframes nineStareLeanOnPaw {
   from { transform: rotate(0deg) translate(0,0); }
@@ -35052,6 +35063,13 @@ setTimeout(()=>{
 }
 </style>
 
+
+<style id="hostl-nine-desk-arm-reward-fix">
+/* Move the background counter decisively left; prior offsets were too subtle. */
+#expandedShopModal .shopkeeper-panel::after{background-position:calc(50% - 68%) 106%,left -3% bottom,right -3% bottom !important;background-size:180% 285%,78% auto,78% auto !important;}
+@media(max-width:900px){#expandedShopModal .shopkeeper-panel::after{background-position:calc(50% - 58%) 105%,left -7% bottom,right -7% bottom !important;background-size:190% 275%,82% auto,82% auto !important;}}
+#nineShopkeeper[data-mode="stare"] #nineFrontLeftArm{transform-box:fill-box;transform-origin:50% 50% !important;}
+</style>
 </body>
 </html>
 
