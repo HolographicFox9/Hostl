@@ -35108,3 +35108,29 @@ setTimeout(()=>{
   }
 }
 </style>
+<style id="hostl-nine-upper-desk-center-and-stronger-stare-paw">
+/* Keep the foreground desk at its original position. */
+/* The stare paw is detached from the shoulder and rotates around its own center. */
+#nineShopkeeper[data-mode="stare"] #nineFrontLeftArm {
+  display:inline !important;
+  transform-box:fill-box !important;
+  transform-origin:50% 50% !important;
+  animation:nineStareLeftPawMore 0.65s ease-out forwards !important;
+}
+@keyframes nineStareLeftPawMore {
+  from { transform:rotate(0deg); }
+  to { transform:rotate(155deg); }
+}
+</style>
+
+<style id="hostl-nine-background-desk-top-center">
+/* The workshop desk behind Nine belongs to the panel background, not the foreground SVG desk. */
+#expandedShopModal .shopkeeper-panel::after {
+  background-position: 50% 0%, left -5% bottom, right -5% bottom !important;
+}
+@media(max-width:900px) {
+  #expandedShopModal .shopkeeper-panel::after {
+    background-position: 50% 0%, left -7% bottom, right -7% bottom !important;
+  }
+}
+</style>
