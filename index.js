@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import { OAuth2Client } from "google-auth-library";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
+import admin from "firebase-admin";
 import { WorldRoom, getCubeServerStats, configureHostlAccountHooks } from "./WorldRoom.js";
 
 const port = Number(process.env.PORT) || 2567;
@@ -19,37 +20,45 @@ const REWARDED_ADS_CONFIGURED = REWARDED_AD_SECRET.length >= 32;
 const HOSTL_DAILY_AD_CUBITS = 100;
 const HOSTL_CUBIT_REVIVE_COST = 100;
 const reviveAuthorizations = new Map();
-// Account records are server-authoritative. For true persistence across Render deploys/restarts,
-// HOSTL_DATA_DIR should point at a mounted persistent disk (recommended: /var/data/hostl).
-// Without a persistent mount, the fallback project data folder can be replaced by the host.
-const DATA_DIR = String(process.env.HOSTL_DATA_DIR || path.join(__dirname, "data")).trim();
-const ACCOUNT_FILE = path.join(DATA_DIR, "accounts.json");
-const ACCOUNT_BACKUP_FILE = path.join(DATA_DIR, "accounts.backup.json");
-const SESSION_SECRET = String(process.env.HOSTL_SESSION_SECRET || crypto.randomBytes(32).toString("hex"));
-// Keep recovery signatures independent from normal login-session rotation. Existing
-// builds signed recovery snapshots with HOSTL_SESSION_SECRET, so verification below
-// accepts both secrets for backward compatibility.
-const RECOVERY_SECRET = String(process.env.HOSTL_RECOVERY_SECRET || process.env.HOSTL_SESSION_SECRET || SESSION_SECRET);
-const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+// ========== FIREBASE / FIRESTORE ACCOUNT STORAGE ==========
+// All HOSTL accounts and shared account maps are stored in Firestore.
+// Render runs the multiplayer server; Firestore provides persistent account storage.
+const FIREBASE_PROJECT_ID = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+let firebaseReady = false;
+let db = null;
+let ACCOUNT_LOAD_SOURCE = "not-loaded";
+let ACCOUNT_LOAD_HAD_ERROR = false;
+let accountsLoaded = false;
+let firebaseAccountIds = new Set();
+let accountDb = { byId: {}, byGoogleSub: {}, globalCodeClaims: {}, friendChats: {}, tradeOffers: {} };
+let saveChain = Promise.resolve();
+// Prevent duplicate achievement grants while simultaneous game events are processed.
+const pendingAchievementKeys = new Set();
 
-if (!process.env.HOSTL_SESSION_SECRET) {
-  console.warn("HOSTL_SESSION_SECRET is not set. Login sessions will reset whenever the server restarts.");
-}
-if (!process.env.HOSTL_RECOVERY_SECRET && !process.env.HOSTL_SESSION_SECRET) {
-  console.warn("HOSTL recovery signing has no stable secret. Browser recovery snapshots will become invalid after a server restart. Set HOSTL_RECOVERY_SECRET (recommended) or HOSTL_SESSION_SECRET.");
-}
-if (!GOOGLE_CLIENT_ID) {
-  console.warn("GOOGLE_CLIENT_ID is not set. Google Sign-In will remain disabled.");
-}
-if (!REWARDED_ADS_CONFIGURED) {
-  console.warn("HOSTL_REWARDED_AD_SECRET is not set (or is too short). Rewarded-ad grants are disabled until a server-verified ad provider is connected.");
+function initFirebase() {
+  if (firebaseReady) return true;
+  try {
+    const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+    if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT environment variable is missing");
+    const serviceAccount = JSON.parse(raw);
+    if (!admin.apps.length) {
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+        projectId: FIREBASE_PROJECT_ID || serviceAccount.project_id
+      });
+    }
+    db = admin.firestore();
+    firebaseReady = true;
+    console.log("HOSTL Firebase / Firestore account storage connected.");
+    return true;
+  } catch (err) {
+    ACCOUNT_LOAD_HAD_ERROR = true;
+    console.error("Failed to initialize HOSTL Firebase:", err?.message || err);
+    return false;
+  }
 }
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
-const ACCOUNT_STORAGE_PERSISTENT = !!process.env.HOSTL_DATA_DIR;
-if (!ACCOUNT_STORAGE_PERSISTENT) {
-  console.warn("HOSTL account storage is using the local filesystem fallback. Set HOSTL_DATA_DIR to a mounted persistent disk path for deploy-safe permanent accounts.");
-}
+const ACCOUNT_STORAGE_PERSISTENT = true;
 function emptyAccountDb() {
   return { byId: {}, byGoogleSub: {}, globalCodeClaims: {}, friendChats: {}, tradeOffers: {} };
 }
@@ -62,79 +71,126 @@ function normalizeAccountDbShape(parsed) {
     tradeOffers: parsed?.tradeOffers && typeof parsed.tradeOffers === "object" && !Array.isArray(parsed.tradeOffers) ? parsed.tradeOffers : {}
   };
 }
-function readAccountFile(file) {
-  const raw=fs.readFileSync(file,"utf8");
-  const parsed=JSON.parse(raw);
-  if(!parsed || typeof parsed!=="object" || Array.isArray(parsed)) throw new Error("account database root is not an object");
-  return normalizeAccountDbShape(parsed);
-}
-function quarantineBrokenAccountFile(file,label="broken") {
+
+async function loadAccountsFromFirebase() {
+  if (!initFirebase()) throw new Error("HOSTL cannot start account storage without valid Firebase credentials.");
   try {
-    if(!fs.existsSync(file)) return "";
-    const target=path.join(DATA_DIR,`accounts.${label}.${Date.now()}.json`);
-    fs.copyFileSync(file,target);
-    try{fs.unlinkSync(file);}catch(_){}
-    console.error(`Preserved unreadable HOSTL account data at ${target}`);
-    return target;
-  } catch(err) {
-    console.error("Could not preserve unreadable HOSTL account data:",err);
-    return "";
+    const snap = await db.collection("accounts").get();
+    const loaded = emptyAccountDb();
+    firebaseAccountIds = new Set();
+    snap.forEach(doc => {
+      const data = doc.data() || {};
+      const userId = String(data.userId || doc.id);
+      loaded.byId[userId] = data;
+      firebaseAccountIds.add(userId);
+      if (data.googleSub) loaded.byGoogleSub[String(data.googleSub)] = userId;
+      if (data._globalCodeClaims && typeof data._globalCodeClaims === "object") {
+        Object.assign(loaded.globalCodeClaims, data._globalCodeClaims);
+      }
+    });
+    const meta = await db.collection("meta").doc("accountMaps").get();
+    if (meta.exists) {
+      const m = meta.data() || {};
+      if (m.globalCodeClaims) Object.assign(loaded.globalCodeClaims, m.globalCodeClaims);
+      if (m.friendChats) Object.assign(loaded.friendChats, m.friendChats);
+      if (m.tradeOffers) Object.assign(loaded.tradeOffers, m.tradeOffers);
+    }
+    ACCOUNT_LOAD_SOURCE = "firebase";
+    console.log(`HOSTL loaded ${Object.keys(loaded.byId).length} accounts from Firebase.`);
+    return loaded;
+  } catch (err) {
+    ACCOUNT_LOAD_HAD_ERROR = true;
+    ACCOUNT_LOAD_SOURCE = "error";
+    console.error("Failed to load HOSTL accounts from Firebase:", err?.message || err);
+    throw err;
   }
 }
-let ACCOUNT_LOAD_SOURCE = "empty";
-let ACCOUNT_LOAD_HAD_ERROR = false;
-function loadAccounts() {
-  if (fs.existsSync(ACCOUNT_FILE)) {
+
+function readLegacyLocalAccountDb() {
+  // Import an existing local account database once, if an older deployment left one behind.
+  const dataDir = String(process.env.HOSTL_DATA_DIR || path.join(__dirname, "data")).trim();
+  const candidates = [path.join(dataDir, "accounts.json"), path.join(dataDir, "accounts.backup.json")];
+  for (const file of candidates) {
     try {
-      const db=readAccountFile(ACCOUNT_FILE);
-      ACCOUNT_LOAD_SOURCE="primary";
-      return db;
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        console.warn(`HOSTL found legacy local account data at ${file}; merging it into Firestore.`);
+        return normalizeAccountDbShape(parsed);
+      }
     } catch (err) {
-      ACCOUNT_LOAD_HAD_ERROR=true;
-      console.error("Failed to load HOSTL accounts.json:", err);
-      quarantineBrokenAccountFile(ACCOUNT_FILE,"corrupt");
+      console.error(`Could not read legacy HOSTL account file ${file}:`, err?.message || err);
     }
   }
-  if (fs.existsSync(ACCOUNT_BACKUP_FILE)) {
-    try {
-      const db=readAccountFile(ACCOUNT_BACKUP_FILE);
-      ACCOUNT_LOAD_SOURCE="backup";
-      console.warn("HOSTL restored account database from accounts.backup.json.");
-      return db;
-    } catch (err) {
-      ACCOUNT_LOAD_HAD_ERROR=true;
-      console.error("Failed to load HOSTL account backup:",err);
-      quarantineBrokenAccountFile(ACCOUNT_BACKUP_FILE,"backup-corrupt");
-    }
-  }
-  ACCOUNT_LOAD_SOURCE="empty";
-  return emptyAccountDb();
+  return null;
 }
-let accountDb = loadAccounts();
-let saveChain = Promise.resolve();
-function saveAccounts() {
-  saveChain = saveChain.then(async () => {
-    const temp = `${ACCOUNT_FILE}.tmp`;
-    const backupTemp = `${ACCOUNT_BACKUP_FILE}.tmp`;
-    const json=JSON.stringify(accountDb);
-    await fs.promises.writeFile(temp, json, "utf8");
-    // Keep one known-previous full database before replacing the primary. This
-    // protects against partial/corrupt writes while still using an atomic rename.
-    if (fs.existsSync(ACCOUNT_FILE)) {
-      try {
-        await fs.promises.copyFile(ACCOUNT_FILE, backupTemp);
-        await fs.promises.rename(backupTemp, ACCOUNT_BACKUP_FILE);
-      } catch(err) {
-        try{await fs.promises.unlink(backupTemp);}catch(_){}
-        console.error("Failed to rotate HOSTL account backup:",err);
+
+async function ensureAccountsLoaded() {
+  if (accountsLoaded) return;
+  const remote = await loadAccountsFromFirebase();
+  const legacy = readLegacyLocalAccountDb();
+  let importedLocalData = false;
+  if (legacy) {
+    for (const [id, localAccount] of Object.entries(legacy.byId || {})) {
+      const remoteAccount = remote.byId[id];
+      const localTime = Date.parse(String(localAccount?.updatedAt || localAccount?.createdAt || "")) || 0;
+      const remoteTime = Date.parse(String(remoteAccount?.updatedAt || remoteAccount?.createdAt || "")) || 0;
+      if (!remoteAccount || localTime > remoteTime) {
+        remote.byId[id] = localAccount;
+        importedLocalData = true;
       }
     }
-    await fs.promises.rename(temp, ACCOUNT_FILE);
-    // Seed a backup on the first successful save or after restoring from a wiped path.
-    if (!fs.existsSync(ACCOUNT_BACKUP_FILE)) {
-      try { await fs.promises.copyFile(ACCOUNT_FILE, ACCOUNT_BACKUP_FILE); } catch(err) { console.error("Failed to seed HOSTL account backup:",err); }
+    Object.assign(remote.byGoogleSub, legacy.byGoogleSub || {});
+    Object.assign(remote.globalCodeClaims, legacy.globalCodeClaims || {});
+    Object.assign(remote.friendChats, legacy.friendChats || {});
+    Object.assign(remote.tradeOffers, legacy.tradeOffers || {});
+    if (importedLocalData) ACCOUNT_LOAD_SOURCE = "firebase+local-migration";
+  }
+  accountDb = normalizeAccountDbShape(remote);
+  accountsLoaded = true;
+  if (importedLocalData || legacy) await saveAccounts();
+}
+
+function saveAccounts() {
+  saveChain = saveChain.then(async () => {
+    if (!accountsLoaded || !initFirebase()) {
+      console.error("HOSTL account save skipped because Firebase is not ready.");
+      return;
     }
-  }).catch(err => console.error("Failed to save HOSTL accounts:", err));
+    const accountsRef = db.collection("accounts");
+    const operations = [];
+    const currentIds = new Set(Object.keys(accountDb.byId || {}).map(String));
+    for (const [userId, account] of Object.entries(accountDb.byId || {})) {
+      const ref = accountsRef.doc(String(userId));
+      operations.push({ type: "set", ref, data: { ...account, userId: String(userId) } });
+    }
+    for (const oldId of firebaseAccountIds) {
+      if (!currentIds.has(oldId)) operations.push({ type: "delete", ref: accountsRef.doc(String(oldId)) });
+    }
+    operations.push({
+      type: "set",
+      ref: db.collection("meta").doc("accountMaps"),
+      data: {
+        globalCodeClaims: accountDb.globalCodeClaims || {},
+        friendChats: accountDb.friendChats || {},
+        tradeOffers: accountDb.tradeOffers || {},
+        updatedAt: new Date().toISOString()
+      }
+    });
+    // Firestore batches are limited to 500 writes. Keep each batch below that limit.
+    for (let i = 0; i < operations.length; i += 450) {
+      const batch = db.batch();
+      for (const op of operations.slice(i, i + 450)) {
+        if (op.type === "delete") batch.delete(op.ref);
+        else batch.set(op.ref, op.data, { merge: true });
+      }
+      await batch.commit();
+    }
+    firebaseAccountIds = currentIds;
+  }).catch(err => {
+    ACCOUNT_LOAD_HAD_ERROR = true;
+    console.error("Failed to save HOSTL accounts to Firebase:", err?.message || err);
+  });
   return saveChain;
 }
 function safeText(value, max = 80) {
@@ -717,14 +773,7 @@ function normalizeLoadedAccounts() {
   }
   accountDb.globalCodeClaims = newClaims;
 }
-normalizeLoadedAccounts();
-for (const a of Object.values(accountDb.byId || {})) {
-  ensureGoldCubits(a);
-  ensurePetProgressState(a);
-  ensureRewardedDailyCubitMode(a);
-  repairSpecialPromoEntitlements(a);
-}
-saveAccounts();
+// Account normalization runs after the Firestore database has loaded at startup.
 
 // Deploy-safe account recovery backup.
 // Render's free web-service filesystem can be replaced during a deploy. HOSTL therefore
@@ -1122,7 +1171,7 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "256kb" }));
 
 app.get("/healthz", (_req, res) => {
-  res.status(200).json({ ok: true, game: "HOSTL", multiplayer: true, serverBuild: 595, gameBuild: 720, rulesVersion: "720", chat: true, googleAuth: !!GOOGLE_CLIENT_ID, rewardedAdsConfigured: REWARDED_ADS_CONFIGURED, accountStoragePersistent: ACCOUNT_STORAGE_PERSISTENT, accountRecoveryBackup: true, accountRecoverySecretStable: !!(process.env.HOSTL_RECOVERY_SECRET||process.env.HOSTL_SESSION_SECRET), accountDbLoadSource:ACCOUNT_LOAD_SOURCE, accountDbLoadHadError:ACCOUNT_LOAD_HAD_ERROR, accountDataDir: DATA_DIR, ...getCubeServerStats() });
+  res.status(200).json({ ok: true, game: "HOSTL", multiplayer: true, serverBuild: 595, gameBuild: 720, rulesVersion: "720", chat: true, googleAuth: !!GOOGLE_CLIENT_ID, rewardedAdsConfigured: REWARDED_ADS_CONFIGURED, accountStoragePersistent: ACCOUNT_STORAGE_PERSISTENT, accountStorageBackend: "firebase", accountRecoveryBackup: true, accountRecoverySecretStable: !!(process.env.HOSTL_RECOVERY_SECRET||process.env.HOSTL_SESSION_SECRET), accountDbLoadSource:ACCOUNT_LOAD_SOURCE, accountDbLoadHadError:ACCOUNT_LOAD_HAD_ERROR, ...getCubeServerStats() });
 });
 
 app.get("/status", (_req, res) => {
@@ -1668,6 +1717,19 @@ app.use(express.static(publicDir, { index: false, maxAge: 0, etag: false, setHea
 const httpServer = createServer(app);
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer }) });
 gameServer.define("world", WorldRoom).filterBy(["worldId"]);
+
+// Load Firestore before accepting players so login and gameplay never see an empty account map.
+await ensureAccountsLoaded();
+normalizeLoadedAccounts();
+for (const a of Object.values(accountDb.byId || {})) {
+  ensureGoldCubits(a);
+  ensurePetProgressState(a);
+  ensureRewardedDailyCubitMode(a);
+  repairSpecialPromoEntitlements(a);
+}
+await saveAccounts();
+console.log(`HOSTL account storage: Firebase (${ACCOUNT_LOAD_SOURCE}), accounts loaded: ${Object.keys(accountDb.byId||{}).length}`);
+
 await gameServer.listen(port);
 
 console.log(`HOSTL multiplayer listening on port ${port}`);

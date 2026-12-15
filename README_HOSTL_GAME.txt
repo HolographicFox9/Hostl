@@ -23,3 +23,4 @@ Deploy on Render:
 Free-tier note:
 Without a persistent disk, account files can reset on redeploy/sleep.
 Firebase accounts later is a good upgrade path.
+ACCOUNT STORAGE: HOSTL accounts are stored in Firebase Cloud Firestore. Configure FIREBASE_SERVICE_ACCOUNT with the Firebase service-account JSON and FIREBASE_PROJECT_ID with the Firebase project ID. Do not commit service-account credentials into the repository.
