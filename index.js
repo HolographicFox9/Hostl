@@ -15,6 +15,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const publicDir = path.join(__dirname, "public");
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+// Authentication secrets and Google token verifier (restored from the original
+// HOSTL server setup; these must exist before any account route is registered).
+const SESSION_SECRET = String(process.env.HOSTL_SESSION_SECRET || crypto.randomBytes(32).toString("hex"));
+const RECOVERY_SECRET = String(process.env.HOSTL_RECOVERY_SECRET || process.env.HOSTL_SESSION_SECRET || SESSION_SECRET);
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+
+if (!process.env.HOSTL_SESSION_SECRET) {
+  console.warn("HOSTL_SESSION_SECRET is not set. Login sessions will reset whenever the server restarts.");
+}
+if (!process.env.HOSTL_RECOVERY_SECRET && !process.env.HOSTL_SESSION_SECRET) {
+  console.warn("HOSTL recovery signing has no stable secret. Browser recovery snapshots will become invalid after a server restart. Set HOSTL_RECOVERY_SECRET (recommended) or HOSTL_SESSION_SECRET.");
+}
+if (!GOOGLE_CLIENT_ID) {
+  console.warn("GOOGLE_CLIENT_ID is not set. Google Sign-In will remain disabled.");
+}
 const REWARDED_AD_SECRET = String(process.env.HOSTL_REWARDED_AD_SECRET || "").trim();
 const REWARDED_ADS_CONFIGURED = REWARDED_AD_SECRET.length >= 32;
 const HOSTL_DAILY_AD_CUBITS = 100;
