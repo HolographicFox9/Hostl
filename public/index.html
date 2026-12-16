@@ -12169,7 +12169,7 @@ async function connectMultiplayer(options={}) {
     room.onMessage("achievementReward", (data={}) => {
       if(data?.account) {
         setAccountFromServer(data.account);
-        try{window.__hostlSetGameGoldCubits?.(Number(data.account.goldCubits)||0);}catch(_){}
+        try{window.__hostlSetGameGoldCubits?.((Math.max(0,Math.floor(Number(data.account.goldCubits)||0)) + ((typeof window.__hostlGetLocalBonusCubits==="function")?window.__hostlGetLocalBonusCubits():0)));}catch(_){}
       }
       saveAccountSession();syncAchievementAccountBridge();syncAccountUi();syncHud();
       if(data?.granted && Number(data.goldCubitsGranted)>0) banner(`Achievement reward: +${Math.floor(Number(data.goldCubitsGranted))} Gold Cubits`);
@@ -32801,7 +32801,7 @@ function enterGameplayUi() {
   last = performance.now();
 }
 
-const HOSTL_PLAY_INTERSTITIAL_CHANCE=.35;
+const HOSTL_PLAY_INTERSTITIAL_CHANCE=.40;
 async function maybeShowPlayInterstitial(){
   if(Math.random()>=HOSTL_PLAY_INTERSTITIAL_CHANCE)return false;
   try{return await window.__hostlShowSisterBookAd("play_start");}catch(_){return false;}
@@ -33057,7 +33057,9 @@ window.__hostlApplyAccountEntitlements = function(payload={}) {
       if(nm){ meta.username=nm; player.username=nm; }
     }
     if(Number.isFinite(Number(payload.goldCubits ?? payload.cubits))){
-      window.__hostlSetGameGoldCubits?.(payload.goldCubits ?? payload.cubits);
+      const base=Math.max(0, Math.floor(Number(payload.goldCubits ?? payload.cubits)||0));
+      const bonus=(typeof window.__hostlGetLocalBonusCubits==="function") ? window.__hostlGetLocalBonusCubits() : 0;
+      window.__hostlSetGameGoldCubits?.(base + bonus);
     }
     player.title=String(payload.title||"");
     player.testerRank=Math.max(0,Math.floor(Number(payload.testerRank)||0));
@@ -33225,7 +33227,7 @@ window.__hostlReplayPetProgressNow = replayAccountPetProgressNow;
 // gameplay layer may use its local guest balance.
 window.__hostlGetGoldCubits = function(){
   if(!accountState.loggedIn) return null;
-  return Math.max(0,Math.floor(Number(accountState.goldCubits)||0));
+  return Math.max(0,Math.floor(Number(accountState.goldCubits)||0)) + hostlGetLocalBonusCubits();
 };
 window.__hostlIsAccountLoggedIn = () => !!accountState.loggedIn;
 window.__hostlRewardedAdsReady = () => !!rewardedAdsConfigured;
@@ -33312,9 +33314,12 @@ function setAccountFromServer(p={}) {
   // lets pet cards/stages/stats replay even if Home rebuilds during account restore.
   window.__hostlLatestPetProgressSnapshot=makePetProgressPayload(accountState);
   // Push the server balance into gameplay immediately, before any HUD/home redraw can
-  // render the guest fallback value.
-  try { window.__hostlSetGameGoldCubits?.(accountState.goldCubits); } catch(_) {}
-  window.__hostlThemeAccountState = {loggedIn:true,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:accountState.goldCubits||0,selectedTheme:accountState.selectedTheme||""};
+  // render the guest fallback value. Local sister-ad bonuses stay on top so daily
+  // cubits/chest rewards do not vanish when the account snapshot refreshes.
+  try { window.__hostlSetGameGoldCubits?.(Math.max(0, Math.floor(Number(accountState.goldCubits)||0)) + hostlGetLocalBonusCubits()); } catch(_) {}
+  // Re-apply sister-ad theme unlocks that the server snapshot does not know about yet.
+  try { hostlMergeLocalThemeUnlocks?.(); } catch(_) {}
+  window.__hostlThemeAccountState = {loggedIn:true,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:(Math.max(0, Math.floor(Number(accountState.goldCubits)||0)) + hostlGetLocalBonusCubits()),selectedTheme:accountState.selectedTheme||""};
   try { window.__hostlRefreshThemeAccess?.(); } catch(_) {}
   try {
     if (accountState.selectedTheme && HOME_THEMES?.[accountState.selectedTheme]) {
@@ -33421,7 +33426,7 @@ window.__hostlUnlockAdTheme = async function(themeId){
       if(d.account) setAccountFromServer(d.account);
       accountState.unlockedThemes=[...new Set([...(accountState.unlockedThemes||[]).map(String),themeId])];
       accountState.selectedTheme=themeId;
-      window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...accountState.unlockedThemes],goldCubits:accountState.goldCubits||0,selectedTheme:themeId};
+      window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...accountState.unlockedThemes],goldCubits:Math.max(0,Math.floor(Number(accountState.goldCubits)||0))+(typeof hostlGetLocalBonusCubits==="function"?hostlGetLocalBonusCubits():0),selectedTheme:themeId};
       applyHomeTheme?.(themeId,true);
       localStorage.setItem(HOME_THEME_STORAGE_KEY,themeId);
       saveAccountSession(); syncAccountUi(); buildHomeThemeGrid();
@@ -33438,17 +33443,18 @@ window.__hostlUnlockAdTheme = async function(themeId){
   hostlSaveLocalAdRewards(local);
   const set=new Set([...(accountState.unlockedThemes||[]).map(String), themeId]);
   accountState.unlockedThemes=[...set];
+  const themeCubits=(Math.max(0,Math.floor(Number(accountState.goldCubits)||0))+(typeof hostlGetLocalBonusCubits==="function"?hostlGetLocalBonusCubits():0));
   window.__hostlThemeAccountState={
     loggedIn:!!accountState.loggedIn,
     unlockedThemes:[...accountState.unlockedThemes],
-    goldCubits:accountState.goldCubits||0,
+    goldCubits:themeCubits,
     selectedTheme:accountState.selectedTheme||""
   };
   try{
     accountState.selectedTheme=themeId;
     applyHomeTheme?.(themeId,true);
     localStorage.setItem(HOME_THEME_STORAGE_KEY,themeId);
-    window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:accountState.goldCubits||0,selectedTheme:themeId};
+    window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:themeCubits,selectedTheme:themeId};
   }catch(_){}
   saveAccountSession();
   syncAccountUi();
@@ -33487,9 +33493,12 @@ function persistAccountProfile() {
 }
 window.__hostlAccountGoldCubitsChanged = function(_value){
   if(!accountState.loggedIn) return;
-  // Signed-in Gold Cubits are server-authoritative. Local gameplay/UI code may
-  // request a change, but it cannot write the account balance directly.
-  try { window.__hostlSetGameGoldCubits?.(accountState.goldCubits); } catch(_) {}
+  // Signed-in Gold Cubits are server-authoritative, but local sister-ad bonuses
+  // still need to ride on top of that balance in the HUD.
+  try {
+    const total = Math.max(0, Math.floor(Number(accountState.goldCubits)||0)) + (typeof hostlGetLocalBonusCubits==="function" ? hostlGetLocalBonusCubits() : 0);
+    window.__hostlSetGameGoldCubits?.(total);
+  } catch(_) {}
 };
 window.__hostlAccountProgressChanged = function(_progress={}){
   if(!accountState.loggedIn) return;
@@ -33589,10 +33598,12 @@ function claimDailyCubits() {
 }
 let __hostlLastThemeUiSig="";
 function hostlThemeUiSignature(){
-  return JSON.stringify([!!accountState.loggedIn,Math.floor(Number(accountState.goldCubits)||0),String(accountState.selectedTheme||""),[...(accountState.unlockedThemes||[])].map(String).sort()]);
+  const bonus = (accountState.loggedIn && typeof hostlGetLocalBonusCubits==="function") ? hostlGetLocalBonusCubits() : 0;
+  return JSON.stringify([!!accountState.loggedIn,Math.floor(Number(accountState.goldCubits)||0)+bonus,String(accountState.selectedTheme||""),[...(accountState.unlockedThemes||[])].map(String).sort()]);
 }
 function syncAccountUi(msg="") {
-  window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:accountState.goldCubits||0,selectedTheme:accountState.selectedTheme||""};
+  const _uiCubits = Math.max(0, Math.floor(Number(accountState.goldCubits)||0)) + (accountState.loggedIn && typeof hostlGetLocalBonusCubits==="function" ? hostlGetLocalBonusCubits() : 0);
+  window.__hostlThemeAccountState={loggedIn:!!accountState.loggedIn,unlockedThemes:[...(accountState.unlockedThemes||[])],goldCubits:_uiCubits,selectedTheme:accountState.selectedTheme||""};
   const themeSig=hostlThemeUiSignature();
   if(themeSig!==__hostlLastThemeUiSig){ __hostlLastThemeUiSig=themeSig; try{ buildHomeThemeGrid(); }catch(_){} }
   syncAchievementAccountBridge();
@@ -33611,7 +33622,11 @@ function syncAccountUi(msg="") {
   populateTitleDropdown();
   const sId=document.getElementById("settingsPlayerId"); if(sId) sId.textContent=accountState.userId||"—";
   const sEmail=document.getElementById("settingsEmail"); if(sEmail) sEmail.textContent=accountState.email||"—";
-  const sCubits=document.getElementById("settingsCubits"); if(sCubits) sCubits.textContent=Math.floor(accountState.goldCubits||0);
+  // Displayed cubits = server balance + local sister-ad bonuses (daily cubits/chest).
+  const displayedCubits = accountState.loggedIn
+    ? (Math.max(0, Math.floor(Number(accountState.goldCubits)||0)) + (typeof hostlGetLocalBonusCubits==="function" ? hostlGetLocalBonusCubits() : 0))
+    : Math.max(0, Math.floor(Number(accountState.goldCubits)||0));
+  const sCubits=document.getElementById("settingsCubits"); if(sCubits) sCubits.textContent=Math.floor(displayedCubits);
   const sCreated=document.getElementById("settingsCreatedAt"); if(sCreated) {
     let label="—"; try{ if(accountState.createdAt) label=new Date(accountState.createdAt).toLocaleString(); }catch(_){} sCreated.textContent=label;
   }
@@ -33620,21 +33635,24 @@ function syncAccountUi(msg="") {
   if (guest) guest.style.display = accountState.loggedIn ? "none" : "";
   if (user) user.style.display = accountState.loggedIn ? "" : "none";
   const name = document.getElementById("accountName"); if (name) name.textContent = accountState.username || "Choose a username";
-  const c = document.getElementById("accountCubits"); if (c) c.textContent = Math.floor(accountState.goldCubits||0);
-  const sc = document.getElementById("shopCubits"); if (sc) sc.textContent = Math.floor(accountState.goldCubits||0);
+  const c = document.getElementById("accountCubits"); if (c) c.textContent = Math.floor(displayedCubits);
+  const sc = document.getElementById("shopCubits"); if (sc) sc.textContent = Math.floor(displayedCubits);
   if(accountState.loggedIn){
-    try { window.__hostlSetGameGoldCubits?.(accountState.goldCubits); } catch(_) {}
-    const hs=document.getElementById("homeServs"); if(hs) hs.textContent=Math.floor(accountState.goldCubits||0);
-    const ds2=document.getElementById("dockServs"); if(ds2) ds2.textContent=Math.floor(accountState.goldCubits||0);
+    try { window.__hostlSetGameGoldCubits?.(displayedCubits); } catch(_) {}
+    const hs=document.getElementById("homeServs"); if(hs) hs.textContent=Math.floor(displayedCubits);
+    const ds2=document.getElementById("dockServs"); if(ds2) ds2.textContent=Math.floor(displayedCubits);
   } else {
     // Logged-out home state is a fresh guest profile, not the last account balance.
     const hs=document.getElementById("homeServs"); if(hs) hs.textContent=5;
     const ds2=document.getElementById("dockServs"); if(ds2) ds2.textContent=5;
   }
   const ds = document.getElementById("dailyCubitStatus");
-  if (ds) ds.textContent = accountState.loggedIn
-    ? (accountState.lastDailyCubits===utcDayKey() ? "Daily +100 Gold Cubits claimed for today." : "Daily +100 Gold Cubits are ready after a rewarded ad.")
-    : "";
+  if (ds) {
+    const claimedToday = (typeof hostlGetDailyClaimDay==="function" ? hostlGetDailyClaimDay("cubits") : accountState.lastDailyCubits)===utcDayKey();
+    ds.textContent = accountState.loggedIn
+      ? (claimedToday ? "Daily +100 Gold Cubits claimed for today." : "Daily +100 Gold Cubits are ready after a rewarded ad.")
+      : "";
+  }
   syncHomeAdRewardButtons();
   const am = document.getElementById("accountMsg"); if (am) am.textContent = msg;
   syncChestUi();
@@ -34006,6 +34024,41 @@ function hostlLoadLocalAdRewards(){
 function hostlSaveLocalAdRewards(data){
   try{ localStorage.setItem("hostl_local_ad_rewards_v1", JSON.stringify(data||{})); }catch(_){}
 }
+function hostlGetLocalBonusCubits(){
+  try{
+    const local=hostlLoadLocalAdRewards();
+    return Math.max(0, Math.floor(Number(local.bonusCubits)||0));
+  }catch(_){ return 0; }
+}
+window.__hostlGetLocalBonusCubits = hostlGetLocalBonusCubits;
+function hostlAddLocalBonusCubits(amount){
+  const add=Math.max(0, Math.floor(Number(amount)||0));
+  if(!add) return hostlGetLocalBonusCubits();
+  const local=hostlLoadLocalAdRewards();
+  local.bonusCubits=Math.max(0, Math.floor(Number(local.bonusCubits)||0))+add;
+  hostlSaveLocalAdRewards(local);
+  return local.bonusCubits;
+}
+function hostlPushDisplayedGoldCubits(){
+  // Keep HUD / shops in sync with server balance + local sister-ad bonuses.
+  try{
+    const base=accountState.loggedIn
+      ? Math.max(0, Math.floor(Number(accountState.goldCubits)||0))
+      : null;
+    if(base===null){
+      // Guest path already writes meta.servs via __hostlSetGameGoldCubits callers.
+      return;
+    }
+    const total=base + hostlGetLocalBonusCubits();
+    window.__hostlSetGameGoldCubits?.(total);
+    window.__hostlThemeAccountState={
+      loggedIn:!!accountState.loggedIn,
+      unlockedThemes:[...(accountState.unlockedThemes||[])],
+      goldCubits:total,
+      selectedTheme:accountState.selectedTheme||""
+    };
+  }catch(_){}
+}
 function hostlGetDailyClaimDay(kind){
   const local=hostlLoadLocalAdRewards();
   if(kind==="cubits") return String(accountState.lastDailyCubits||local.lastDailyCubits||"");
@@ -34021,7 +34074,7 @@ function hostlMergeLocalThemeUnlocks(){
   window.__hostlThemeAccountState={
     loggedIn:!!accountState.loggedIn,
     unlockedThemes:[...accountState.unlockedThemes],
-    goldCubits:accountState.goldCubits||0,
+    goldCubits:Math.max(0, Math.floor(Number(accountState.goldCubits)||0)) + (accountState.loggedIn && typeof hostlGetLocalBonusCubits==="function" ? hostlGetLocalBonusCubits() : 0),
     selectedTheme:accountState.selectedTheme||""
   };
 }
@@ -34094,17 +34147,34 @@ async function claimDailyCubitsNow(){
   local.lastDailyCubits=day;
   hostlSaveLocalAdRewards(local);
   accountState.lastDailyCubits=day;
-  accountState.goldCubits=Math.max(0,Math.floor(Number(accountState.goldCubits)||0))+100;
-  try{ window.__hostlSetGameGoldCubits?.(accountState.goldCubits); }catch(_){}
-  window.__hostlThemeAccountState={
-    loggedIn:!!accountState.loggedIn,
-    unlockedThemes:[...(accountState.unlockedThemes||[])],
-    goldCubits:accountState.goldCubits||0,
-    selectedTheme:accountState.selectedTheme||""
-  };
+  // Keep sister-ad rewards in a local bonus wallet so later account snapshots
+  // (server refresh) cannot wipe them from the HUD.
+  hostlAddLocalBonusCubits(100);
+  if(accountState.loggedIn){
+    hostlPushDisplayedGoldCubits();
+  }else{
+    // Guest: meta.servs is authoritative for shops/HUD.
+    try{
+      const cur = Math.max(0, Math.floor(Number((window.__hostlGetGoldCubits?.() ?? null))));
+    }catch(_){}
+    try{
+      // Increment current guest balance by 100.
+      const elHome=document.getElementById("homeServs");
+      const elRes=document.getElementById("resServs");
+      const cur=Math.max(
+        0,
+        Math.floor(Number(elHome?.textContent)||0),
+        Math.floor(Number(elRes?.textContent)||0)
+      );
+      window.__hostlSetGameGoldCubits?.(cur + 100);
+    }catch(_){
+      window.__hostlSetGameGoldCubits?.(100);
+    }
+  }
   saveAccountSession();
   syncAccountUi();
   syncHomeAdRewardButtons();
+  try{ if(typeof syncHud==="function") syncHud(); }catch(_){}
   showGameMessage("Daily Cubits","+100 Gold Cubits added! Come back tomorrow for another claim.");
 }
 window.__hostlClaimDailyCubits=claimDailyCubitsNow;
@@ -34190,15 +34260,31 @@ async function openDailyChestNow() {
   local.lastDailyChest=day;
   hostlSaveLocalAdRewards(local);
   accountState.lastDailyChest=day;
-  // Simple local chest loot
+  // Simple local chest loot — stored as local bonus so it cannot be wiped by account refresh.
   const lootCubits=40+Math.floor(Math.random()*61); // 40-100
-  accountState.goldCubits=Math.max(0,Math.floor(Number(accountState.goldCubits)||0))+lootCubits;
-  try{ window.__hostlSetGameGoldCubits?.(accountState.goldCubits); }catch(_){}
+  hostlAddLocalBonusCubits(lootCubits);
+  if(accountState.loggedIn){
+    hostlPushDisplayedGoldCubits();
+  }else{
+    try{
+      const elHome=document.getElementById("homeServs");
+      const elRes=document.getElementById("resServs");
+      const cur=Math.max(
+        0,
+        Math.floor(Number(elHome?.textContent)||0),
+        Math.floor(Number(elRes?.textContent)||0)
+      );
+      window.__hostlSetGameGoldCubits?.(cur + lootCubits);
+    }catch(_){
+      window.__hostlSetGameGoldCubits?.(lootCubits);
+    }
+  }
   const lines=[`+${lootCubits} Gold Cubits`, "Thanks for watching!", `Next free chest in ${hostlFormatCountdown(hostlMsUntilNextUtcDay())}.`];
   saveAccountSession();
   syncAccountUi();
   syncChestUi();
   syncHomeAdRewardButtons();
+  try{ if(typeof syncHud==="function") syncHud(); }catch(_){}
   try{ showChestResult("Wooden Chest", lines); }catch(_){ showGameMessage("Wooden Chest", lines.join(" · ")); }
 }
 window.__hostlOpenDailyChest=openDailyChestNow;
@@ -34943,7 +35029,7 @@ setTimeout(()=>{
     }
   ];
 
-  const REWARD_WHERES = new Set(["reward","theme","dailyCubits","dailyChest","revive"]);
+  const REWARD_WHERES = new Set(["reward","theme","dailyCubits","dailyChest","revive","play_start"]);
   const SHOW_CHANCE = 0.40; // 40% chance for non-reward ads
 
   const overlay = document.getElementById("hostlSisterAd");
