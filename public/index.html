@@ -6864,10 +6864,10 @@ let W = 0, H = 0;
 // Phone GPUs pay heavily for oversized canvas backing buffers. A 1x gameplay
 // canvas keeps touch devices smooth while desktop still gets modest HiDPI detail.
 let DPR = Math.min(window.devicePixelRatio || 1, MOBILE_DEVICE_HINT ? 1.0 : 1.5);
-const PERF_PARTICLE_CAP = MOBILE_DEVICE_HINT ? 360 : 900;
-const PERF_PARTICLE_SOFT_CAP = MOBILE_DEVICE_HINT ? 280 : 700;
-const PERF_FLOAT_CAP = MOBILE_DEVICE_HINT ? 90 : 140;
-const PERF_ABILITY_FX_CAP = MOBILE_DEVICE_HINT ? 80 : 120;
+const PERF_PARTICLE_CAP = MOBILE_DEVICE_HINT ? 280 : 720;
+const PERF_PARTICLE_SOFT_CAP = MOBILE_DEVICE_HINT ? 200 : 520;
+const PERF_FLOAT_CAP = MOBILE_DEVICE_HINT ? 70 : 110;
+const PERF_ABILITY_FX_CAP = MOBILE_DEVICE_HINT ? 60 : 95;
 let vignetteGradient = null;
 let resizeRaf = 0;
 
@@ -15535,7 +15535,7 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   const detailSpine = !!(a.owned || nearCam) && !(typeof performanceReliefActive === "function" && performanceReliefActive());
   const passes = detailSpine ? 2 : 1;
   // Max joint bend keeps the spine from folding/tangling on sharp turns.
-  const maxBend = 0.66;
+  const maxBend = 0.92; // freer tail curves (was 0.66, felt tight)
   // Cache nearby solid resources once. Each tail joint checks candidate positions
   // against these same hitboxes while its connected-spine angle is constrained.
   const spineObstacleResources = queryStaticNearby("resources", hx, hy, Math.max(300, packedW + 220))
@@ -24048,7 +24048,7 @@ function updateAnimals(dt) {
   // ~350 distant animals fully simulated created a lot of short-lived arrays
   // and eventually large browser garbage-collection pauses. Nearby/combat
   // wildlife remains full-rate; distant wildlife gets a cheap timer tick.
-  const fullSimRange = (typeof performanceReliefActive === "function" && performanceReliefActive()) ? 900 : 1250;
+  const fullSimRange = (typeof performanceReliefActive === "function" && performanceReliefActive()) ? 780 : 1100;
   const fullSimRange2 = fullSimRange * fullSimRange;
   for (const a of animals) {
     if (!a || a.owned) continue;
@@ -31661,7 +31661,7 @@ function performanceReliefActive() {
   return performance.now() < performanceReliefUntil;
 }
 function triggerPerformanceRelief(now, gapMs = 0) {
-  performanceReliefUntil = Math.max(performanceReliefUntil, now + 6500);
+  performanceReliefUntil = Math.max(performanceReliefUntil, now + 8000);
   freezeDiagnostics.longFrames++;
   freezeDiagnostics.lastLongFrameAt = now;
   freezeDiagnostics.lastLongFrameGapMs = gapMs;
@@ -31736,7 +31736,7 @@ function frame(now) {
 
   const rawGapMs = Math.max(0, now - previousRawFrameAt);
   previousRawFrameAt = now;
-  if (game.started && rawGapMs > 180) triggerPerformanceRelief(now, rawGapMs);
+  if (game.started && rawGapMs > 140) triggerPerformanceRelief(now, rawGapMs);
   const frameWorkStart = performance.now();
 
   let renderDt = (now - last) / 1000;
@@ -31851,7 +31851,7 @@ function frame(now) {
     const frameWorkMs = performance.now() - frameWorkStart;
     freezeDiagnostics.lastFrameWorkMs = frameWorkMs;
     freezeDiagnostics.worstWorkMs = Math.max(freezeDiagnostics.worstWorkMs, frameWorkMs);
-    if (game.started && frameWorkMs > 90 && rawGapMs <= 180) {
+    if (game.started && frameWorkMs > 70 && rawGapMs <= 140) {
       triggerPerformanceRelief(performance.now(), Math.max(rawGapMs, frameWorkMs));
     }
   } catch (err) {
