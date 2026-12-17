@@ -33975,7 +33975,7 @@ function syncPromoCodeUi() {
   const logged=!!accountState.loggedIn;
   if(btn){ btn.disabled=!logged; btn.textContent=logged?"Redeem":"Account Required"; }
   if(input) input.disabled=!logged;
-  if(note) note.textContent=logged ? "Official codes are case-insensitive and can be claimed once per account." : "You need a HOSTL account to redeem codes.";
+  if(note) note.textContent=logged ? "Codes are case-insensitive. Some special codes can only be claimed by one account total." : "You need a HOSTL account to redeem codes.";
 }
 
 async function redeemPromoCode() {
@@ -34846,7 +34846,7 @@ syncAchievementAccountBridge();
 
     <section id="shopPageCodes" class="shop-page">
       <h3>Codes</h3>
-      <p class="muted">Redeem official HOSTL promo codes for account rewards. Codes can only be used while signed in, and each code can only be claimed once per account.</p>
+      <p class="muted">Redeem official HOSTL promo codes for account rewards. Codes can only be used while signed in. Some special codes are limited to one account total.</p>
       <div class="code-card">
         <div class="chest-title"><span>Redeem Code</span><span class="pill">ACCOUNT</span></div>
         <div class="code-entry-row">

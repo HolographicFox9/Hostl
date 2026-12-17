@@ -403,6 +403,22 @@ function repairSpecialPromoEntitlements(a) {
       a.specialRewardRepairs.ovccViperNormalUnlockV4=Date.now(); changed=true;
     }
   }
+  // SABERB is a permanent account reward. If an account is restored from a
+  // recovery snapshot that contains the redeemed code but predates its reward
+  // fields, repair it exactly once without replacing any later progression.
+  if(codes.includes("SABERB") && !a.specialRewardRepairs.saberbRewardV1){
+    ensureGoldCubits(a);
+    addGoldCubits(a,20000);
+    a.speciesCards.saber=Math.max(0,Math.floor(Number(a.speciesCards.saber)||0))+1000;
+    a.speciesCards.queenbee=Math.max(0,Math.floor(Number(a.speciesCards.queenbee)||0))+40;
+    grantStarterPetUnlockNormal(a,"saber","adult");
+    a.specialRewardRepairs.saberbRewardV1=Date.now();
+    changed=true;
+  } else if(codes.includes("SABERB")) {
+    // Preserve the permanent starter unlock even if an older client omitted it
+    // from a recovery snapshot. This does not re-grant spendable currencies/cards.
+    if(grantStarterPetUnlockNormal(a,"saber","adult"))changed=true;
+  }
   const hasSTC=codes.includes("STC");
   if(hasSTC){
     if(grantStarterPetUnlockNormal(a,"saber","adult"))changed=true;
@@ -1126,8 +1142,18 @@ function consumeReviveAuthorization(userId, token) {
   return {ok:true,method:row.method,runId:row.runId};
 }
 
-// Promo / redeem codes temporarily disabled for this clean build.
-const PROMO_CODES = new Map();
+// Official promo codes. `globalOnce` means one account across the entire game can
+// claim the code; the claim is committed atomically to Firestore with its reward.
+const PROMO_CODES = new Map([
+  ["SABERB", {
+    globalOnce: true,
+    reward: {
+      goldCubits: 20000,
+      speciesCards: { saber: 1000, queenbee: 40 },
+      starterPets: [{ type: "saber", stage: "adult" }]
+    }
+  }]
+]);
 function normalizePromoCode(value) {
   return safeText(value, 32).toUpperCase().replace(/\s+/g, "");
 }
@@ -1592,8 +1618,68 @@ app.post("/api/friends/trade/:id/respond", requireAccount, async (req,res)=>{
 });
 
 app.post("/api/redeem-code", requireAccount, async (req, res) => {
-  // Promo codes temporarily disabled in this clean HOSTL Game build.
-  return res.status(403).json({ ok:false, error:"codes_disabled", message:"Promo codes are turned off right now." });
+  const a=accountDb.byId[req.hostlUserId];
+  if(!a)return res.status(404).json({ok:false,error:"account_missing"});
+  const code=normalizePromoCode(req.body?.code);
+  if(!code)return res.status(400).json({ok:false,error:"missing_code"});
+  const def=PROMO_CODES.get(code);
+  if(!def)return res.status(404).json({ok:false,error:"invalid_code"});
+  const redeemed=ensureRedeemedCodes(a);
+  if(redeemed.includes(code)){
+    const repaired=repairSpecialPromoEntitlements(a);
+    if(repaired){a.updatedAt=new Date().toISOString();await saveAccounts();}
+    return res.status(409).json({ok:false,error:"already_redeemed",repaired,account:publicAccount(a)});
+  }
+  if(!firebaseReady || !db)return res.status(503).json({ok:false,error:"account_storage_unavailable"});
+
+  // Prepare a separate account copy so a failed/claimed transaction cannot
+  // partially grant items in this server's memory.
+  const next=JSON.parse(JSON.stringify(a));
+  ensureRedeemedCodes(next);
+  applyPromoRewardThroughNormalSystems(next,def.reward||{});
+  next.redeemedCodes=[...new Set([...next.redeemedCodes,code])];
+  if(!next.specialRewardRepairs || typeof next.specialRewardRepairs!=="object" || Array.isArray(next.specialRewardRepairs))next.specialRewardRepairs={};
+  if(code==="SABERB")next.specialRewardRepairs.saberbRewardV1=Date.now();
+  next.updatedAt=new Date().toISOString();
+
+  try{
+    const metaRef=db.collection("meta").doc("accountMaps");
+    const accountRef=db.collection("accounts").doc(String(a.userId));
+    const claimResult=await db.runTransaction(async tx=>{
+      const metaSnap=await tx.get(metaRef);
+      const meta=metaSnap.exists?(metaSnap.data()||{}):{};
+      const claims=meta.globalCodeClaims&&typeof meta.globalCodeClaims==="object"?meta.globalCodeClaims:{};
+      const claimedBy=String(claims[code]||"");
+      if(claimedBy)return {claimedBy};
+      const updatedClaims={...claims,[code]:String(a.userId)};
+      tx.set(metaRef,{globalCodeClaims:updatedClaims,updatedAt:new Date().toISOString()},{merge:true});
+      tx.set(accountRef,{...next,userId:String(a.userId)},{merge:true});
+      return {claimedBy:"",claimed:true};
+    });
+    if(claimResult.claimedBy){
+      accountDb.globalCodeClaims[code]=claimResult.claimedBy;
+      const sameUser=claimResult.claimedBy===String(a.userId);
+      if(sameUser){
+        const latest=await accountRef.get();
+        if(latest.exists){accountDb.byId[a.userId]=latest.data();}
+        const current=accountDb.byId[a.userId]||a;
+        return res.status(409).json({ok:false,error:"already_redeemed",account:publicAccount(current)});
+      }
+      return res.status(409).json({ok:false,error:"code_already_claimed"});
+    }
+    accountDb.globalCodeClaims[code]=String(a.userId);
+    accountDb.byId[a.userId]=next;
+    firebaseAccountIds.add(String(a.userId));
+    const reward=def.reward||{};
+    const parts=[];
+    if(Number(reward.goldCubits)>0)parts.push(`+${Number(reward.goldCubits).toLocaleString()} Gold Cubits`);
+    for(const [species,amount] of Object.entries(reward.speciesCards||{}))if(Number(amount)>0)parts.push(`+${Number(amount).toLocaleString()} ${species==="queenbee"?"Queen Bee":species.charAt(0).toUpperCase()+species.slice(1)} Cards`);
+    if((reward.starterPets||[]).some(p=>p?.type==="saber"&&p?.stage==="adult"))parts.push("Adult Saber starter unlocked permanently");
+    return res.json({ok:true,code,message:`${code} redeemed! ${parts.join(" · ")}.`,account:publicAccount(next)});
+  }catch(err){
+    console.error("HOSTL promo code redemption failed:",err?.message||err);
+    return res.status(503).json({ok:false,error:"account_storage_unavailable",message:"The reward could not be safely saved. Please try again."});
+  }
 });
 
 async function rewardTesterKill(accountId) {
