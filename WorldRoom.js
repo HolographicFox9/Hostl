@@ -786,11 +786,13 @@ class WallState extends Schema {
     super();
     this.x=0; this.y=0; this.r=20; this.ttl=-1; this.ownerId="";
     this.hp=72; this.maxHp=72; this.kind="wood"; this.spiked=false; this.spikeDmg=0; this.sourcePetId="";
+    this.groundSpike=false; this.spikeAngle=0; this.spikeScale=1;
   }
 }
 defineTypes(WallState, {
   x:"number", y:"number", r:"number", ttl:"number", ownerId:"string",
-  hp:"number", maxHp:"number", kind:"string", spiked:"boolean", spikeDmg:"number", sourcePetId:"string"
+  hp:"number", maxHp:"number", kind:"string", spiked:"boolean", spikeDmg:"number", sourcePetId:"string",
+  groundSpike:"boolean", spikeAngle:"number", spikeScale:"number"
 });
 
 class TowerState extends Schema {
@@ -2178,6 +2180,7 @@ export class WorldRoom extends Room {
       }
       // Creature-vs-wall collision uses the canonical torso+head copied circles as other solids.
       for(const[,w]of this.state.walls){
+        if(w.groundSpike)continue;
         let best=null,bestOverlap=0;
         for(const h of animalPhysicalCircles(obj)){const d=dist(h.x,h.y,w.x,w.y),overlap=h.r+w.r-d;if(overlap>bestOverlap){bestOverlap=overlap;best={h,d,overlap};}}
         if(best&&best.overlap>0){const a=best.d>.1?angTo(w.x,w.y,best.h.x,best.h.y):(Number(obj.angle)||0)+Math.PI;obj.x+=Math.cos(a)*best.overlap;obj.y+=Math.sin(a)*best.overlap;}
@@ -2205,7 +2208,7 @@ export class WorldRoom extends Room {
         }else if(solid.kind==="gold"){const g=this.state.gold.get(solid.id);if(!g||(!g.infinite&&g.goldLeft<=0))continue;const h=goldHit(g),d=dist(obj.x,obj.y,h.x,h.y),min=h.r+PLAYER_R;if(d<min&&d>.01){const a=angTo(h.x,h.y,obj.x,obj.y);obj.x=h.x+Math.cos(a)*min;obj.y=h.y+Math.sin(a)*min;}}
         else if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(!c||c.opened)continue;const h=chestHit(c),d=dist(obj.x,obj.y,h.x,h.y),min=h.r+PLAYER_R*.9;if(d<min&&d>.01){const a=angTo(h.x,h.y,obj.x,obj.y);obj.x=h.x+Math.cos(a)*min;obj.y=h.y+Math.sin(a)*min;}}
       }
-      for(const[,w]of this.state.walls){const d=dist(obj.x,obj.y,w.x,w.y),min=PLAYER_R+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}}
+      for(const[,w]of this.state.walls){if(w.groundSpike)continue;const d=dist(obj.x,obj.y,w.x,w.y),min=PLAYER_R+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}}
       for(const[,t]of this.state.towers){if(!t||t.hp<=0)continue;const tr=towerSolidRadius(t),d=dist(obj.x,obj.y,t.x,t.y),min=PLAYER_R+tr;if(d<min){const a=d>.01?angTo(t.x,t.y,obj.x,obj.y):(Number(obj.angle)||0)+Math.PI;obj.x=t.x+Math.cos(a)*min;obj.y=t.y+Math.sin(a)*min;}}
       obj.x=clamp(obj.x,PLAYER_R,WORLD_W-PLAYER_R);obj.y=clamp(obj.y,PLAYER_R,WORLD_H-PLAYER_R);return;
     }
@@ -2217,7 +2220,7 @@ export class WorldRoom extends Room {
       if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(c?.opened)continue;}
       const d=dist(obj.x,obj.y,solid.x,solid.y),min=radius+solid.r;if(d<min){const a=d>.01?angTo(solid.x,solid.y,obj.x,obj.y):(obj.angle||0);obj.x=solid.x+Math.cos(a)*min;obj.y=solid.y+Math.sin(a)*min;}
     }
-    for(const[,w]of this.state.walls){const d=dist(obj.x,obj.y,w.x,w.y),min=radius+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(obj.angle||0);obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}}
+    for(const[,w]of this.state.walls){if(w.groundSpike)continue;const d=dist(obj.x,obj.y,w.x,w.y),min=radius+w.r;if(d<min){const a=d>.01?angTo(w.x,w.y,obj.x,obj.y):(obj.angle||0);obj.x=w.x+Math.cos(a)*min;obj.y=w.y+Math.sin(a)*min;}}
     for(const[,t]of this.state.towers){if(!t||t.hp<=0)continue;const tr=towerSolidRadius(t),d=dist(obj.x,obj.y,t.x,t.y),min=radius+tr;if(d<min){const a=d>.01?angTo(t.x,t.y,obj.x,obj.y):(obj.angle||0);obj.x=t.x+Math.cos(a)*min;obj.y=t.y+Math.sin(a)*min;}}
     obj.x=clamp(obj.x,20,WORLD_W-20);obj.y=clamp(obj.y,20,WORLD_H-20);keepObjectOnIsland(obj,Math.max(22,(Number(radius)||18)+8));
   }
@@ -2279,7 +2282,7 @@ export class WorldRoom extends Room {
       if(!p||p.dead)continue;
       if(dist(x,y,p.x,p.y)<PLAYER_R*2+90)return false;
     }
-    for(const [,w] of this.state.walls){if(dist(x,y,w.x,w.y)<PLAYER_R+w.r+35)return false;}
+    for(const [,w] of this.state.walls){if(!w.groundSpike&&dist(x,y,w.x,w.y)<PLAYER_R+w.r+35)return false;}
     for(const [,t] of this.state.towers){if(t&&t.hp>0&&dist(x,y,t.x,t.y)<PLAYER_R+towerSolidRadius(t)+35)return false;}
     return true;
   }
@@ -2609,7 +2612,7 @@ export class WorldRoom extends Room {
     if(hasGuard)this.spawnEnemyGuardPet(id,en,strong,rider);
     return id;
   }
-  addWall(x,y,r=20,ttl=-1,ownerId="",opts={}){const w=new WallState();const hp=Math.max(1,Number(opts.hp)||72);Object.assign(w,{x,y,r,ttl,ownerId,hp,maxHp:Math.max(hp,Number(opts.maxHp)||hp),kind:String(opts.kind||"wood"),spiked:!!opts.spiked,spikeDmg:Math.max(0,Number(opts.spikeDmg)||0),sourcePetId:String(opts.sourcePetId||"")});const id=`w${this.nextWallId++}`;this.state.walls.set(id,w);return id;}
+  addWall(x,y,r=20,ttl=-1,ownerId="",opts={}){const w=new WallState();const hp=Math.max(1,Number(opts.hp)||72);Object.assign(w,{x,y,r,ttl,ownerId,hp,maxHp:Math.max(hp,Number(opts.maxHp)||hp),kind:String(opts.kind||"wood"),spiked:!!opts.spiked,spikeDmg:Math.max(0,Number(opts.spikeDmg)||0),sourcePetId:String(opts.sourcePetId||""),groundSpike:!!opts.groundSpike,spikeAngle:Number(opts.spikeAngle)||0,spikeScale:clamp(Number(opts.spikeScale)||1,.45,1.5)});const id=`w${this.nextWallId++}`;this.state.walls.set(id,w);return id;}
   bounceAnimalsFromNewDogWall(x,y,r,sourcePetId="",sourceAnimalId=""){
     const bounceOne=(id,o,isPet)=>{
       if(!o||o.dead||o.hp<=0)return;
@@ -3725,12 +3728,16 @@ export class WorldRoom extends Room {
     const now=this.state.worldTime,next=[];
     for(const fx of this.activePetAbilities){fx.time-=dt;const p=this.state.pets.get(fx.petId);if(!p||p.dead||fx.time<=0)continue;
       if(fx.type==="rhinoCharge"){
-        const a=Number(fx.angle)||0,spd=Number(fx.speed)||180;
+        let a=Number(fx.angle)||0;
+        const target=fx.targetRef&&this.abilityStatusAlive(fx.targetRef)?this.targetObject(fx.targetRef):null;
+        if(target){if(dist(p.x,p.y,target.x,target.y)<=(p.r||18)+(target.r||PLAYER_R)+24)fx.targetRef=null;else{const desired=angTo(p.x,p.y,target.x,target.y),delta=Math.atan2(Math.sin(desired-a),Math.cos(desired-a));a+=clamp(delta,-4.8*dt,4.8*dt);fx.angle=a;}}
+        else if(fx.targetRef)fx.targetRef=null;
+        const spd=Number(fx.speed)||180;
         p.x=clamp(p.x+Math.cos(a)*spd*dt,20,WORLD_W-20);p.y=clamp(p.y+Math.sin(a)*spd*dt,20,WORLD_H-20);p.angle=a;
         fx.spikeTravel=(Number(fx.spikeTravel)||0)+spd*dt;
         if(fx.spikeTravel>=Math.max(24,(p.r||20)*1.0)){
-          fx.spikeTravel=0;const sr=Math.max(10,(p.r||20)*.42);
-          this.addWall(p.x-Math.cos(a)*(p.r||18),p.y-Math.sin(a)*(p.r||18),sr,-1,fx.ownerId,{hp:26,kind:"stoneSpike",spiked:true,spikeDmg:fx.spikeDamage||3,sourcePetId:fx.petId,mineableStone:true,softMine:true,stoneYield:Math.round(8+(Number(p.level)||1)*2)});
+          fx.spikeTravel=0;const sr=Math.max(10,(p.r||20)*.42),spikeAngle=a+(Math.random()-.5)*2.1;
+          this.addWall(p.x-Math.cos(a)*(p.r||18)+(Math.random()-.5)*12,p.y-Math.sin(a)*(p.r||18)+(Math.random()-.5)*12,sr,-1,fx.ownerId,{hp:26,kind:"stoneSpike",groundSpike:true,spikeAngle,spikeScale:.62+Math.random()*.72,spiked:true,spikeDmg:fx.spikeDamage||3,sourcePetId:fx.petId,mineableStone:true,softMine:true,stoneYield:Math.round(8+(Number(p.level)||1)*2)});
         }
         if(now>=(Number(fx.nextHit)||0)){
           for(const h of this.abilityTargetsAround(fx.ownerId,p.x+Math.cos(a)*(p.r||18),p.y+Math.sin(a)*(p.r||18),Math.max(18,(p.r||18)*.8))) this.petAbilityDamage(h.ref,fx.ramDamage||5,fx.ownerId,fx.petId);
@@ -3754,15 +3761,20 @@ export class WorldRoom extends Room {
     const now=this.state.worldTime,next=[];
     for(const fx of this.activeWildAbilities){fx.time-=dt;const a=this.state.animals.get(fx.animalId);if(!a||a.dead||a.hp<=0||fx.time<=0)continue;
       if(fx.type==="rhinoCharge"){
-        const a=Number(fx.angle)||0,spd=Number(fx.speed)||180;
-        p.x=clamp(p.x+Math.cos(a)*spd*dt,20,WORLD_W-20);p.y=clamp(p.y+Math.sin(a)*spd*dt,20,WORLD_H-20);p.angle=a;
+        let chargeA=Number(fx.angle)||0;
+        const target=fx.targetRef&&this.abilityStatusAlive(fx.targetRef)?this.targetObject(fx.targetRef):null;
+        if(target){if(dist(a.x,a.y,target.x,target.y)<=(a.r||18)+(target.r||PLAYER_R)+24)fx.targetRef=null;else{const desired=angTo(a.x,a.y,target.x,target.y),delta=Math.atan2(Math.sin(desired-chargeA),Math.cos(desired-chargeA));chargeA+=clamp(delta,-4.8*dt,4.8*dt);fx.angle=chargeA;}}
+        else if(fx.targetRef)fx.targetRef=null;
+        const spd=Number(fx.speed)||180;
+        a.x=clamp(a.x+Math.cos(chargeA)*spd*dt,20,WORLD_W-20);a.y=clamp(a.y+Math.sin(chargeA)*spd*dt,20,WORLD_H-20);a.angle=chargeA;
         fx.spikeTravel=(Number(fx.spikeTravel)||0)+spd*dt;
-        if(fx.spikeTravel>=Math.max(24,(p.r||20)*1.0)){
-          fx.spikeTravel=0;const sr=Math.max(10,(p.r||20)*.42);
-          this.addWall(p.x-Math.cos(a)*(p.r||18),p.y-Math.sin(a)*(p.r||18),sr,-1,fx.ownerId,{hp:26,kind:"stoneSpike",spiked:true,spikeDmg:fx.spikeDamage||3,sourcePetId:fx.petId,mineableStone:true,softMine:true,stoneYield:Math.round(8+(Number(p.level)||1)*2)});
+        if(fx.spikeTravel>=Math.max(24,(a.r||20)*1.0)){
+          fx.spikeTravel=0;const sr=Math.max(10,(a.r||20)*.42),spikeAngle=chargeA+(Math.random()-.5)*2.1;
+          const wid=this.addWall(a.x-Math.cos(chargeA)*(a.r||18)+(Math.random()-.5)*12,a.y-Math.sin(chargeA)*(a.r||18)+(Math.random()-.5)*12,sr,-1,"",{hp:26,kind:"stoneSpike",groundSpike:true,spikeAngle,spikeScale:.62+Math.random()*.72,spiked:true,spikeDmg:fx.spikeDamage||3,mineableStone:true,softMine:true,stoneYield:Math.round(8+(Number(a.level)||1)*2)});
+          this.hostileWildWalls.set(wid,fx.animalId);
         }
         if(now>=(Number(fx.nextHit)||0)){
-          for(const h of this.abilityTargetsAround(fx.ownerId,p.x+Math.cos(a)*(p.r||18),p.y+Math.sin(a)*(p.r||18),Math.max(18,(p.r||18)*.8))) this.petAbilityDamage(h.ref,fx.ramDamage||5,fx.ownerId,fx.petId);
+          for(const h of this.wildAbilityTargetsAround(a.x+Math.cos(chargeA)*(a.r||18),a.y+Math.sin(chargeA)*(a.r||18),Math.max(18,(a.r||18)*.8))) this.damageTarget(h.ref,fx.ramDamage||5,"animal",fx.animalId);
           fx.nextHit=now+.35;
         }
       }else if(fx.type==="fennecOrbit"){
@@ -3831,9 +3843,11 @@ export class WorldRoom extends Room {
     }else if(p.type==="rhino"){
       const stage=uploadedAnimalStageKey(p.stage),stageMul={baby:.7,adult:1,boss:1.35,superboss:1.8,bigmomma:2.5}[stage]||1;
       const duration=({baby:3,adult:5,boss:7,superboss:9,bigmomma:11}[stage]||5);
-      const chargeAngle=Number.isFinite(p.angle)?p.angle:angle;
+      const target=this.petAbilityTarget(ownerId,id,p,620);
+      const chargeAngle=target?angTo(p.x,p.y,target.obj.x,target.obj.y):(Number.isFinite(p.angle)?p.angle:angle);
+      p.angle=chargeAngle;
       this.activePetAbilities=this.activePetAbilities.filter(f=>!(f.type==="rhinoCharge"&&f.petId===id));
-      this.activePetAbilities.push({type:"rhinoCharge",petId:id,ownerId,time:duration,angle:chargeAngle,speed:Math.max(145,(Number(p.speed)||42)*(3.15+stageMul*.22)),ramDamage:Math.max(3,4.2*stageMul),spikeDamage:Math.max(2,2.4*stageMul),spikeTravel:0,nextHit:0});
+      this.activePetAbilities.push({type:"rhinoCharge",petId:id,ownerId,time:duration,angle:chargeAngle,targetRef:target?{kind:target.ref.kind,id:target.ref.id}:null,speed:Math.max(145,(Number(p.speed)||42)*(3.15+stageMul*.22)),ramDamage:Math.max(3,4.2*stageMul),spikeDamage:Math.max(2,2.4*stageMul),spikeTravel:0,nextHit:0});
       sendFx("earthRingBurst",{angle:chargeAngle,range:Math.max(45,(p.r||20)*1.5),life:.7});
     }else if(elem==="Stone"){
       const ws=dogWallStats(p.stage,p.level||1),wallR=27,wallDist=Math.max(48,(p.r||18)*.72+wallR+8),wx=p.x+Math.cos(angle)*wallDist,wy=p.y+Math.sin(angle)*wallDist;this.addWall(wx,wy,wallR,-1,ownerId,{hp:ws.hp,kind:"stoneSpike",spiked:true,spikeDmg:ws.spikeDmg,sourcePetId:id});this.bounceAnimalsFromNewDogWall(wx,wy,wallR,id,"");sendFx("stone",{targetX:wx,targetY:wy,life:.8});
@@ -4040,6 +4054,12 @@ export class WorldRoom extends Room {
     }
     else if(a.type==="arcticfox"){
       const dmg=petAbilityStats(a).damage||10;this.launchWildArcticShardVolley(id,a,{ref,obj:target},dmg);this.broadcastFx({kind:"ability",x:a.x,y:a.y,text:"ICE SHARDS ×3",color:"#bfeeff"});
+    }
+    else if(a.type==="rhino"){
+      const stage=uploadedAnimalStageKey(a.stage),stageMul={baby:.7,adult:1,boss:1.35,superboss:1.8,bigmomma:2.5}[stage]||1,duration=({baby:3,adult:5,boss:7,superboss:9,bigmomma:11}[stage]||5),chargeAngle=angTo(a.x,a.y,target.x,target.y);
+      a.angle=chargeAngle;this.activeWildAbilities=this.activeWildAbilities.filter(f=>!(f.type==="rhinoCharge"&&f.animalId===id));
+      this.activeWildAbilities.push({type:"rhinoCharge",animalId:id,time:duration,angle:chargeAngle,targetRef:{kind:ref.kind,id:ref.id},speed:Math.max(145,(Number(a.speed)||42)*(3.15+stageMul*.22)),ramDamage:Math.max(3,4.2*stageMul),spikeDamage:Math.max(2,2.4*stageMul),spikeTravel:0,nextHit:0});
+      this.broadcast("abilityEvent",{petId:"",ownerId:"",wildAnimalId:id,elem:"Stone",fxType:"earthRingBurst",x:a.x,y:a.y,r:a.r,stage:a.stage,angle:chargeAngle,range:Math.max(45,(a.r||20)*1.5),life:.7});
     }
     else if(a.type==="walrus"){
       const dmg=petAbilityStats(a).damage||2;if(d<320){this.createSpikePrison("","",id,ref,target,dmg,a.stage);}this.broadcastFx({kind:"ability",x:target.x,y:target.y,text:"SPIKE PRISON",color:"#a9a9a2"});
@@ -4452,7 +4472,7 @@ export class WorldRoom extends Room {
         const d=dist(x,y,r.x,r.y);
         if(d<radius+sr)block+= (radius+sr-d);
       }else if(s.kind==="wall"){
-        const ww=this.state.walls.get(s.id);if(!ww)continue;
+        const ww=this.state.walls.get(s.id);if(!ww||ww.groundSpike)continue;
         const d=dist(x,y,ww.x,ww.y),sr=Number(ww.r)||18;
         if(d<radius+sr)block+=(radius+sr-d);
       }
@@ -4470,7 +4490,7 @@ export class WorldRoom extends Room {
         const r=this.state.resources.get(s.id);if(!r||!r.alive)continue;
         solids.push({x:r.x,y:r.y,r:Math.max(8,Number(r.solidR)||12)});
       }else if(s.kind==="wall"){
-        const ww=this.state.walls.get(s.id);if(!ww)continue;
+        const ww=this.state.walls.get(s.id);if(!ww||ww.groundSpike)continue;
         solids.push({x:ww.x,y:ww.y,r:Math.max(10,Number(ww.r)||18)});
       }
     }
@@ -5474,6 +5494,7 @@ export class WorldRoom extends Room {
         if(d<min){const a=d>.01?angTo(s.x,s.y,x,y):(p.angle||0);x=s.x+Math.cos(a)*min;y=s.y+Math.sin(a)*min;}
       }
       for(const[,w]of this.state.walls){
+        if(w.groundSpike)continue;
         if(String(w.kind||"")==="stoneSpike"&&((w.ownerId&&String(w.ownerId)===String(p.ownerId||""))||(w.sourcePetId&&this.state.pets.get(String(w.sourcePetId))===p)))continue;
         const d=dist(x,y,w.x,w.y),min=pr+w.r+5;if(d<min){const a=d>.01?angTo(w.x,w.y,x,y):(p.angle||0);x=w.x+Math.cos(a)*min;y=w.y+Math.sin(a)*min;}
       }
@@ -5949,7 +5970,7 @@ export class WorldRoom extends Room {
         if(solid.kind==="chest"){const c=this.state.chests.get(solid.id);if(!c||c.opened)continue;}
         consider(segmentCircleT(x0,y0,x1,y1,solid.x,solid.y,p.r+solid.r*.94),"solid",{solid});
       }
-      for(const[wid,w]of this.state.walls){if(w.hp<=0)continue;consider(segmentCircleT(x0,y0,x1,y1,w.x,w.y,p.r+w.r),"wall",{wid,w});}
+      for(const[wid,w]of this.state.walls){if(w.hp<=0||w.groundSpike)continue;consider(segmentCircleT(x0,y0,x1,y1,w.x,w.y,p.r+w.r),"wall",{wid,w});}
       for(const[tid,t]of this.state.towers){if(!t||t.hp<=0)continue;consider(segmentCircleT(x0,y0,x1,y1,t.x,t.y,p.r+towerSolidRadius(t)),"solid",{towerId:tid,tower:t});}
 
       if(best.t<=1){
@@ -6021,13 +6042,15 @@ export class WorldRoom extends Room {
         // can be hurt by the same wall at the same time.
         for(const rec of this.nearbyDynamic(w.x,w.y,w.r+110,spikeKinds)){
           const o=rec.obj;if(!o)continue;
+          const wildSourceId=this.hostileWildWalls.get(id);
           const contact=rec.kind==="enemy"
             ?(!o.dead&&dist(w.x,w.y,o.x,o.y)<=w.r+o.r+3)
-            :(w.sourcePetId&&o.hp>0&&animalProjectileTouch(o,w.x,w.y,w.r+2));
+            :(o.hp>0&&(w.sourcePetId||wildSourceId)&&rec.id!==wildSourceId&&animalProjectileTouch(o,w.x,w.y,w.r+2));
           if(!contact)continue;
           const key=`${id}:${rec.kind}:${rec.id}`,next=this.wallSpikeNext.get(key)||0;
           if(now<next)continue;
           if(rec.kind==="enemy")this.hitEnemy(rec.id,o,w.spikeDmg,w.ownerId,false,w.sourcePetId?{kind:"pet",id:w.sourcePetId}:null);
+          else if(wildSourceId)this.damageTarget({kind:"animal",id:rec.id},w.spikeDmg,"animal",wildSourceId);
           else this.hitWild(rec.id,o,w.spikeDmg,w.ownerId,false,{kind:"pet",id:w.sourcePetId});
           this.wallSpikeNext.set(key,now+.50);
         }
@@ -6047,7 +6070,7 @@ export class WorldRoom extends Room {
             this.wallSpikeNext.set(key,now+.50);
           }
           for(const[petId,pet]of this.state.pets){
-            if(pet.dead||!animalProjectileTouch(pet,w.x,w.y,w.r+2))continue;
+            if(pet.dead||pet.ownerId||!animalProjectileTouch(pet,w.x,w.y,w.r+2))continue;
             const key=`${id}:pet:${petId}`,next=this.wallSpikeNext.get(key)||0;
             if(now<next)continue;
             this.damageTarget({kind:"pet",id:petId},w.spikeDmg||10,"animal",wildAnimalId);

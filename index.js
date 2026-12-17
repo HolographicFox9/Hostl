@@ -1369,6 +1369,26 @@ app.get("/api/account", requireAccount, async (req, res) => {
   res.json({ ok: true, token: req.hostlSessionToken, account: publicAccount(a) });
 });
 
+// Signed-in achievements earned during a solo/offline run still need to be banked
+// on the account. Only IDs with a server-defined reward are accepted; the server
+// creates the permanent record and applies its reward exactly once.
+app.post("/api/achievements/unlock", requireAccount, async (req, res) => {
+  try {
+    const id=safeText(req.body?.id,64);
+    const context={species:safeText(req.body?.context?.species,24).toLowerCase()};
+    if(!id || !verifiedAchievementReward(id,context) || (id==="first_tame" && !ACCOUNT_PET_TYPES.has(context.species))) {
+      return res.status(400).json({ok:false,error:"invalid_achievement"});
+    }
+    const result=await recordVerifiedAchievement(req.hostlUserId,id,context);
+    const a=accountDb.byId[req.hostlUserId];
+    if(!a) return res.status(404).json({ok:false,error:"account_missing"});
+    return res.json({ok:true,...result,account:publicAccount(a)});
+  } catch(err) {
+    console.error("HOSTL achievement save failed:",err?.message||err);
+    return res.status(503).json({ok:false,error:"achievement_save_failed"});
+  }
+});
+
 app.post("/api/account/recover", requireAccount, async (req,res)=>{
   const current=accountDb.byId[req.hostlUserId];
   if(!current?.googleSub) return res.status(404).json({ok:false,error:"account_missing"});

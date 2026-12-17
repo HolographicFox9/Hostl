@@ -10002,6 +10002,7 @@ function loadMeta() {
       if (!m.petStages) m.petStages = {};
       if (!m.petStatUpgrades) m.petStatUpgrades = {};
       if (!m.achievements || typeof m.achievements !== "object") m.achievements = {};
+      if (!m.guestAchievements || typeof m.guestAchievements !== "object" || Array.isArray(m.guestAchievements)) m.guestAchievements = {};
       if (typeof m.starterPetType !== "string") m.starterPetType = "";
       if (typeof m.starterPetName !== "string") m.starterPetName = "";
       m.starterPetGender = m.starterPetGender === "Female" ? "Female" : "Male";
@@ -10032,7 +10033,7 @@ function loadMeta() {
     speciesCards: { dog: 0, cat: 0, dragon: 0, fox: 0, wolf: 0, bear: 0, rabbit: 0 },
     petStages: {},
     petStatUpgrades: {},
-    achievements: {},
+    achievements: {}, guestAchievements: {},
     starterPetType: "", starterPetName: "", starterPetGender: "Male",
     lastDaily: null,
   };
@@ -10042,6 +10043,8 @@ function saveMeta() {
     // Achievement unlock records are account-only. Never put them in the general browser meta save.
     const saveCopy = {...meta};
     delete saveCopy.achievements;
+    // Guest achievement records are persisted separately from account achievements.
+    saveCopy.guestAchievements = (typeof guestAchievementSession === "object" && guestAchievementSession) ? {...guestAchievementSession} : {};
     saveCopy.speciesCards=Object.fromEntries(ACTIVE_PET_TYPES.map(type=>[type,Math.max(0,Math.floor(Number(meta.speciesCards?.[type])||0))]));
     saveCopy.petStages=Object.fromEntries(ACTIVE_PET_TYPES.map(type=>[type,normalizePetCardStage(String(meta.petStages?.[type]||"baby"))]));
     saveCopy.petStatUpgrades=Object.fromEntries(ACTIVE_PET_TYPES.map(type=>[type,{...(meta.petStatUpgrades?.[type]||{})}]));
@@ -10124,7 +10127,8 @@ const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENT_DEFS.map(a=>[a.id,a]));
 let achievementToastQueue=[];
 let achievementToastBusy=false;
 const achievementToastShownKeys=new Set();
-let guestAchievementSession={};
+let guestAchievementSession=(meta.guestAchievements && typeof meta.guestAchievements==="object" && !Array.isArray(meta.guestAchievements)) ? {...meta.guestAchievements} : {};
+let achievementPendingKeys=new Set();
 function achievementAccountBridge(){
   const b = window.__cubeAchievementAccount;
   if (!b || !b.loggedIn || !b.userId) return null;
@@ -10171,18 +10175,27 @@ function grantAchievementReward(def, context={}){
   }
   return bits.join(" · ") || "Achievement unlocked";
 }
-function unlockAchievement(id,context={}){
+function unlockAchievement(id,context={},forceAccountSave=false){
   const def=ACHIEVEMENT_BY_ID.get(id); if(!def)return false;
   const account=achievementAccountBridge();
   if(account){
-    if(account.achievements[id])return false;
-    // Signed-in permanent rewards are server-verified. In an online world the
-    // authoritative room will send the achievement/account snapshot. Offline
-    // runs can preview the achievement for this session, but cannot mint account value.
-    if(net?.room)return false;
-    account.achievements[id]={at:Date.now(),species:context.species||"",rewardSummary:"Offline session — permanent reward not banked",offlineUnverified:true};
-    updateAchievementUI();
-    queueAchievementToast(def,"Offline session · connect to an online HOSTL world to bank permanent achievement rewards");
+    if(account.achievements[id] || achievementPendingKeys.has(id))return false;
+    // Online rooms record achievements through authoritative WorldRoom hooks.
+    // Solo/offline account play uses a dedicated server endpoint so the unlock
+    // and its one-time reward are saved to Firestore immediately.
+    if(net?.room && !forceAccountSave)return false;
+    achievementPendingKeys.add(id);
+    Promise.resolve(window.__hostlRecordAchievement?.(id,context)).then(result=>{
+      if(result?.account){
+        const saved=result.account;
+        if(typeof window.__hostlAcceptAccountSnapshot==="function") window.__hostlAcceptAccountSnapshot(saved);
+      }
+      const latest=achievementAccountBridge();
+      if(result?.ok && latest?.achievements?.[id] && result?.granted){
+        queueAchievementToast(def,result.achievements?.[0]?.rewardSummary||def.rewardText);
+      }
+      updateAchievementUI();
+    }).catch(()=>{}).finally(()=>achievementPendingKeys.delete(id));
     return true;
   }
   if(guestAchievementSession[id])return false;
@@ -10238,10 +10251,13 @@ window.__cubeAchievementUiApi = {
     if(account){
       const pending=Object.entries(guestAchievementSession);
       guestAchievementSession={};
-      for(const [id,entry] of pending) unlockAchievement(id,{species:entry?.species||""});
+      try{saveMeta();}catch(_){}
+      for(const [id,entry] of pending) unlockAchievement(id,{species:entry?.species||""},true);
     } else {
-      // Logging out starts a fresh temporary guest achievement session.
+      // Logging out starts a fresh guest profile after guest achievements were
+      // already migrated to the signed-in account, if any.
       guestAchievementSession={};
+      try{saveMeta();}catch(_){}
     }
     updateAchievementUI();
   }
@@ -11754,7 +11770,7 @@ function syncNetworkFullWorld(force = false) {
   enemies = Array.from(net.enemyVisuals.values());
 
   const wallSeen = new Set();
-  eachNetworkCollection("walls",(s,id)=>{wallSeen.add(id);let v=net.wallVisuals.get(id)||{netId:id};v.x=Number(s.x)||0;v.y=Number(s.y)||0;v.r=Number(s.r)||20;v.ttl=Number(s.ttl);if(!Number.isFinite(v.ttl))v.ttl=-1;v.ownerId=s.ownerId||"";v.hp=damageLockedHp(v,Math.max(0,Number(s.hp)||0));v.maxHp=Math.max(1,Number(s.maxHp)||1);v.kind=s.kind||"wood";v.spiked=!!s.spiked;v.spikeDmg=Number(s.spikeDmg)||0;v.sourcePetId=s.sourcePetId||"";net.wallVisuals.set(id,v);});
+  eachNetworkCollection("walls",(s,id)=>{wallSeen.add(id);let v=net.wallVisuals.get(id)||{netId:id};v.x=Number(s.x)||0;v.y=Number(s.y)||0;v.r=Number(s.r)||20;v.ttl=Number(s.ttl);if(!Number.isFinite(v.ttl))v.ttl=-1;v.ownerId=s.ownerId||"";v.hp=damageLockedHp(v,Math.max(0,Number(s.hp)||0));v.maxHp=Math.max(1,Number(s.maxHp)||1);v.kind=s.kind||"wood";v.spiked=!!s.spiked;v.spikeDmg=Number(s.spikeDmg)||0;v.sourcePetId=s.sourcePetId||"";v.groundSpike=!!s.groundSpike;v.spikeAngle=Number(s.spikeAngle)||0;v.spikeScale=Number(s.spikeScale)||1;net.wallVisuals.set(id,v);});
   for(const id of Array.from(net.wallVisuals.keys()))if(!wallSeen.has(id))net.wallVisuals.delete(id); walls=Array.from(net.wallVisuals.values());
 
   const towerSeen = new Set();
@@ -15410,13 +15426,26 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
     return { p, sx0, sy0, sw, sh, drawW: w, drawH: hh, isHead };
   });
 
-  // Fit the whole chain to stage length first (head stays at this size).
+  // Fit the base-stage chain to its intended size, then let level-added
+  // segments extend the tail. The old fixed targetLen squeezed every piece
+  // smaller whenever a new segment was added, making growth pieces look cut
+  // short / like only half a segment.
   let chainW = 0;
   for (let i = 0; i < partMetrics.length; i++) {
     if (i === 0) chainW = partMetrics[i].drawW;
     else chainW += partMetrics[i].drawW * (1 - packOverlap);
   }
-  const targetLen = a.sleeping ? chainW : scale * widthMul;
+  let baseChainW = 0;
+  for (let i = 0; i < baseParts.length; i++) {
+    const p = baseParts[i], uv = p.uv || [0, 0, 1, 1];
+    const sw = Math.max(1, nw * (uv[2] - uv[0]));
+    const sh = Math.max(1, nh * (uv[3] - uv[1]));
+    let hh = scale * heightMul * (sh / nh) / 0.55 * BODY_SIZE;
+    if (p.head) hh *= HEAD_SIZE;
+    const ww = hh * (sw / sh);
+    baseChainW += i === 0 ? ww : ww * (1 - packOverlap);
+  }
+  const targetLen = a.sleeping ? chainW : scale * widthMul * (chainW / Math.max(1, baseChainW));
   const fit = targetLen / Math.max(1, chainW);
   for (const m of partMetrics) {
     m.drawW *= fit;
@@ -15512,6 +15541,25 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
     }
   }
   const spineW = a._viperSpineW;
+  if (!Array.isArray(a._viperSpinePushV) || a._viperSpinePushV.length !== n) {
+    a._viperSpinePushV = Array.from({length:n}, () => ({x:0,y:0}));
+  }
+  const spinePushV = a._viperSpinePushV;
+
+  // Tail contact impulses are eased into the chain instead of teleporting
+  // several joints in one frame. This removes the sharp, jittery shove.
+  if (visualDt > 0) {
+    const damping = Math.exp(-7.5 * visualDt);
+    for (let i = 0; i < n - 1; i++) {
+      const v = spinePushV[i] || (spinePushV[i] = {x:0,y:0});
+      spineW[i].x += v.x * visualDt;
+      spineW[i].y += v.y * visualDt;
+      v.x *= damping;
+      v.y *= damping;
+      if (Math.abs(v.x) < 0.08) v.x = 0;
+      if (Math.abs(v.y) < 0.08) v.y = 0;
+    }
+  }
 
   // Teleport / huge jump → rebuild straight spine so it doesn't stretch wildly.
   const prevHead = spineW[n - 1];
@@ -21673,6 +21721,7 @@ function resolveEnemyWorld(en) {
     }
   }
   for (const w of walls) {
+    if (w.groundSpike) continue;
     const wd = dist(en.x, en.y, w.x, w.y);
     if (wd < w.r + en.r) {
       const pushA = wd > 0.1 ? angTo(w.x, w.y, en.x, en.y) : (Number(en.angle)||0) + Math.PI;
@@ -22314,7 +22363,7 @@ function updatePetBlasts(dt) {
     for(const wa of animals){if(wa.dead||wa.owned)continue;consider(animalProjectileSegmentT(wa,x0,y0,x1,y1,b.r),"wild",wa);}
     const mx=(x0+x1)*.5,my=(y0+y1)*.5,travel=Math.hypot(x1-x0,y1-y0);
     for(const r of queryStaticNearby("resources",mx,my,travel*.5+110)){if(r.alive)consider(resourceProjectileSegmentT(r,x0,y0,x1,y1,b.r),"solid",r);}
-    for(const w of walls){if((w.hp??1)>0&&!isPlacedVehicleWall(w))consider(segmentCircleT(x0,y0,x1,y1,w.x,w.y,w.r+b.r),"solid",w);}
+    for(const w of walls){if((w.hp??1)>0&&!w.groundSpike&&!isPlacedVehicleWall(w))consider(segmentCircleT(x0,y0,x1,y1,w.x,w.y,w.r+b.r),"solid",w);}
     if(best.t<=1){
       b.x=x0+(x1-x0)*best.t;b.y=y0+(y1-y0)*best.t;
       if(best.type==="enemy"){
@@ -22386,7 +22435,7 @@ function updateProjectiles(dt) {
       for(const bee of projectiles){if(bee===p||bee.dead||!(bee.kind==="tinyBeeRoam"||(bee.kind==="queenSwarmBee"&&bee.hostile)))continue;consider(segmentCircleT(x0,y0,x1,y1,bee.x,bee.y,p.r+(bee.r||5)),"tinyBee",bee);}
     }
 
-    for(const w of walls){if((w.hp??1)>0)consider(segmentCircleT(x0,y0,x1,y1,w.x,w.y,w.r+p.r),"solid",w);}
+    for(const w of walls){if((w.hp??1)>0&&!w.groundSpike)consider(segmentCircleT(x0,y0,x1,y1,w.x,w.y,w.r+p.r),"solid",w);}
     for(const t of towers){if(t&&(Number(t.hp)||0)>0)consider(segmentCircleT(x0,y0,x1,y1,t.x,t.y,towerSolidRadius(t)+p.r),"solid",t);}
     const mx=(x0+x1)*.5,my=(y0+y1)*.5,travel=Math.hypot(x1-x0,y1-y0);
     for(const r of queryStaticNearby("resources",mx,my,travel*.5+110)){if(r.alive)consider(resourceProjectileSegmentT(r,x0,y0,x1,y1,p.r),"solid",r);}
@@ -22707,16 +22756,17 @@ function updateWalls(dt) {
           touchTick(en, () => damageEnemy(en, w.spikeDmg || 10, false, w.sourcePet || player));
         }
       }
-      if (w.sourcePet) {
+      if (w.sourcePet || (w.groundSpike && w.sourceAnimal)) {
         for (const wa of animals) {
-          if (wa.dead || wa.owned) continue;
+          if (wa.dead || wa.owned || wa === w.sourceAnimal) continue;
           // Spike damage uses the animal's full damage hit geometry, including its head.
           // So an animal resting its head on the spikes still takes repeated contact damage.
           if (animalTouchingCircle(wa, w.x, w.y, w.r + 2)) {
             touchTick(wa, () => {
               const dealt = animalDamageTaken(wa.type, wa.stage, w.spikeDmg || 10);
               wa.hp -= dealt; wa.flash = 0.12; wa.sleeping = false; wa.enraged = true;
-              wildlifeHitByPet(wa, w.sourcePet, dealt);
+              if (w.sourcePet) wildlifeHitByPet(wa, w.sourcePet, dealt);
+              else { wa.sleeping = false; wa.enraged = true; wa.hostileTarget = w.sourceAnimal; }
               floatText(wa.x, wa.y - wa.r - 7, Math.round(dealt), "#d9e0e6");
               spark(wa.x, wa.y, "#d9e0e6", 5, 70);
               if (wa.hp <= 0 && !wa.dead) { wa.dead = true; game.kills++; awardPetXpContributors(wa,w.sourcePet||null); }
@@ -22727,6 +22777,23 @@ function updateWalls(dt) {
       // Wild Dog spikes can repeatedly hurt the player while contact continues.
       if (w.hostileToPlayer && !player.dead && dist(w.x, w.y, player.x, player.y) <= w.r + PLAYER_R) {
         touchTick(player, () => hitPlayer(w.spikeDmg || 10, w.sourceAnimal || null));
+      }
+      if (w.groundSpike) {
+        for (const ownedPet of (player.pets || [])) {
+          if (!ownedPet || ownedPet.dead || ownedPet === w.sourcePet) continue;
+          // Spikes made by the player's own Rhino never hurt that player's pets.
+          if (ownedPet.owned) continue;
+          if (dist(w.x, w.y, ownedPet.x, ownedPet.y) <= w.r + (ownedPet.r || 16)) {
+            touchTick(ownedPet, () => {
+              const dealt = animalDamageTaken(ownedPet.type, ownedPet.stage, w.spikeDmg || 3);
+              ownedPet.hp = Math.max(0, (Number(ownedPet.hp) || 0) - dealt);
+              ownedPet.flash = 0.12; ownedPet.sleeping = false;
+              floatText(ownedPet.x, ownedPet.y - (ownedPet.r || 16) - 7, Math.round(dealt), "#9b704b");
+              if (ownedPet.hp <= 0) ownedPet.dead = true;
+              spark(ownedPet.x, ownedPet.y, "#9b704b", 4, 60);
+            });
+          }
+        }
       }
     }
 
@@ -23380,8 +23447,11 @@ if(pet.type==="rhino"){
     const stageMul={baby:.7,adult:1,boss:1.35,superboss:1.8,bigmomma:2.5}[stage]||1;
     const levelMul=1+(level-1)*0.08;
     const chargeSeconds=({baby:3,adult:5,boss:7,superboss:9,bigmomma:11}[stage]||5);
+    const rhinoTarget=petAbilityTargetOffline(pet,620);
+    pet._rhinoChargeTarget=rhinoTarget?.obj||null;
     pet._rhinoChargeUntil=performance.now()+chargeSeconds*1000;
-    pet._rhinoChargeAng=Number(pet.angle)||0;
+    pet._rhinoChargeAng=rhinoTarget?.obj?angTo(px,py,rhinoTarget.obj.x,rhinoTarget.obj.y):(Number(pet.angle)||0);
+    pet.angle=pet._rhinoChargeAng;
     pet._rhinoChargeSpeed=(pet.speed||52)*(2.45+stageMul*0.35);
     pet._rhinoRamDmg=Math.max(3,4.2*stageMul*levelMul);
     pet._rhinoSpikeDmg=Math.max(2,2.4*stageMul*levelMul);
@@ -23560,6 +23630,7 @@ function safePetFollowPoint(p, tx, ty) {
     }
 
     for (const w of walls) {
+      if (w.groundSpike) continue;
       const d = dist(x, y, w.x, w.y), min = pr + w.r + 5;
       if (d < min) {
         const a = d > 0.01 ? angTo(w.x, w.y, x, y) : (p.angle || 0);
@@ -23628,6 +23699,7 @@ function resolveAnimalWorld(a) {
     }
   }
   for (const w of walls) {
+    if (w.groundSpike) continue;
     const hit = deepestAnimalPhysicalOverlap(a, w.x, w.y, w.r);
     if (hit && hit.overlap > 0) {
       const ang = hit.d > 0.1 ? angTo(w.x, w.y, hit.h.x, hit.h.y) : (Number(a.angle)||0) + Math.PI;
@@ -23996,11 +24068,29 @@ function updateRhinoCharges(dt) {
   const now = performance.now();
   for (const pet of list) {
     if (pet.type !== "rhino" || !pet._rhinoChargeUntil) continue;
-    if (now >= pet._rhinoChargeUntil) { pet._rhinoChargeUntil = 0; continue; }
-    const ang = Number(pet._rhinoChargeAng) || Number(pet.angle) || 0;
+    if (now >= pet._rhinoChargeUntil) { pet._rhinoChargeUntil = 0; pet._rhinoChargeTarget = null; continue; }
+    let ang = Number(pet._rhinoChargeAng) || Number(pet.angle) || 0;
+    const target = pet._rhinoChargeTarget;
+    if (target && !target.dead && Number.isFinite(Number(target.x)) && Number.isFinite(Number(target.y))) {
+      const targetDistance = dist(pet.x, pet.y, target.x, target.y);
+      if (targetDistance <= (pet.r || 18) + (target.r || 18) + 24) {
+        // Once the rhino reaches its target, let the charge carry through
+        // instead of steering in a tight circle around the target.
+        pet._rhinoChargeTarget = null;
+      } else {
+        const desired = angTo(pet.x, pet.y, target.x, target.y);
+        let delta = desired - ang;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        ang += clamp(delta, -4.8 * step, 4.8 * step);
+        pet._rhinoChargeAng = ang;
+      }
+    } else if (target && target.dead) {
+      pet._rhinoChargeTarget = null;
+    }
     const spd = Number(pet._rhinoChargeSpeed) || (pet.speed || 50) * 2.5;
-    pet.x += Math.cos(ang) * spd * step;
-    pet.y += Math.sin(ang) * spd * step;
+    pet.x = clamp(pet.x + Math.cos(ang) * spd * step, 20, WORLD_W - 20);
+    pet.y = clamp(pet.y + Math.sin(ang) * spd * step, 20, WORLD_H - 20);
     pet.angle = ang;
     pet.sleeping = false;
     pet._rhinoSpikeDrop = (pet._rhinoSpikeDrop || 0) + spd * step;
@@ -24009,14 +24099,16 @@ function updateRhinoCharges(dt) {
       const sr = Math.max(10, (pet.r || 20) * 0.42);
       const stage = (typeof uploadedAnimalStageKey === "function") ? uploadedAnimalStageKey(pet.stage) : (pet.stage || "adult");
       const stoneYield = Math.round(8 + (Number(pet.level) || 1) * 2 + ({baby:0,adult:4,boss:10,superboss:18,bigmomma:28}[stage] || 4));
+      const spikeAngle = ang + (Math.random() - 0.5) * 2.1;
       walls.push({
-        x: pet.x - Math.cos(ang) * (pet.r || 18),
-        y: pet.y - Math.sin(ang) * (pet.r || 18),
+        x: pet.x - Math.cos(ang) * (pet.r || 18) + (Math.random() - 0.5) * 12,
+        y: pet.y - Math.sin(ang) * (pet.r || 18) + (Math.random() - 0.5) * 12,
         ttl: -1, r: sr, hp: 26, maxHp: 26,
-        kind: "stoneSpike", spiked: true,
-        spikeDmg: Number(pet._rhinoSpikeDmg) || 3, spikeCd: 0,
-        sourcePet: pet.owned ? pet : null,
-        ownerId: pet.owned ? "local" : "",
+        kind: "stoneSpike", groundSpike: true, spikeAngle,
+        spikeScale: 0.62 + Math.random() * 0.72,
+        spiked: true, spikeDmg: Number(pet._rhinoSpikeDmg) || 3, spikeCd: 0,
+        sourcePet: pet.owned ? pet : null, sourceAnimal: pet.owned ? null : pet,
+        hostileToPlayer: !pet.owned, ownerId: pet.owned ? "local" : "",
         mineableStone: true, softMine: true, stoneYield
       });
     }
@@ -24970,6 +25062,7 @@ function resolveSolidCollisions() {
   }
   // walls
   for (const w of walls) {
+    if (w.groundSpike) continue;
     const d = dist(player.x, player.y, w.x, w.y);
     if (d < w.r + PLAYER_R) {
       const a = d > 0.01 ? angTo(w.x, w.y, player.x, player.y) : (Number(player.angle)||0) + Math.PI;
@@ -25074,13 +25167,15 @@ function resolveSolidCollisions() {
         } else {
           const spine = a._viperSpineW;
           const count = spine.length;
-          // Distribute a diminishing displacement into connected neighbors on
-          // both sides of the contacted segment, like pushing the middle of a rope.
-          const reach = Math.max(2, Math.min(4, Math.ceil(count * 0.42)));
+          const pushV = Array.isArray(a._viperSpinePushV) ? a._viperSpinePushV : (a._viperSpinePushV = Array.from({length:count},()=>({x:0,y:0})));
+          // Distribute a softened impulse through neighboring joints. The
+          // spine solver eases this velocity out over several frames.
+          const reach = Math.max(2, Math.min(5, Math.ceil(count * 0.46)));
           for (let j = Math.max(0, partIndex - reach); j <= Math.min(count - 2, partIndex + reach); j++) {
             const falloff = 1 - Math.abs(j - partIndex) / (reach + 1);
-            spine[j].x += pushX * falloff;
-            spine[j].y += pushY * falloff;
+            const v = pushV[j] || (pushV[j] = {x:0,y:0});
+            v.x = clamp(v.x + pushX * falloff * 5.2, -190, 190);
+            v.y = clamp(v.y + pushY * falloff * 5.2, -190, 190);
           }
           // The final spine point is always the head anchor.
           spine[count - 1] = {x:Number(a.x)||0, y:Number(a.y)||0};
@@ -27598,6 +27693,25 @@ function drawWall(w) {
     const v=String(w.kind).split("@")[1]||"diamond",gem=v==="ruby"?"#e9575e":v==="emerald"?"#48ce76":"#bcecff";
     ctx.fillStyle="#737e85";ctx.strokeStyle="#171a1b";ctx.lineWidth=4;hexPath(w.r);ctx.fill();ctx.stroke();
     ctx.fillStyle=gem;ctx.strokeStyle="#253238";ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(10,-2);ctx.lineTo(6,11);ctx.lineTo(-6,11);ctx.lineTo(-10,-2);ctx.closePath();ctx.fill();ctx.stroke();
+  } else if (w.kind === "stoneSpike" && w.groundSpike) {
+    const sc = Number(w.spikeScale) || 1, rot = Number(w.spikeAngle) || 0;
+    // Low brown earth mound with several separate pointed spikes at varied
+    // heights and directions; the hazard remains flat enough to walk over.
+    ctx.fillStyle = "rgba(35,24,14,.20)";
+    ctx.beginPath(); ctx.ellipse(0, w.r*.24, w.r*1.12, w.r*.62, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#79502f"; ctx.strokeStyle = "#382719"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(0, w.r*.12, w.r*.88, w.r*.48, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    const spike = (a, h, width, shade) => {
+      ctx.save(); ctx.rotate(a);
+      ctx.fillStyle = shade; ctx.strokeStyle = "#392719"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(-width*.5, w.r*.16); ctx.lineTo(0, -h); ctx.lineTo(width*.5, w.r*.16); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "rgba(220,185,137,.65)"; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(-width*.18, w.r*.02); ctx.lineTo(0, -h*.72); ctx.stroke();
+      ctx.restore();
+    };
+    spike(rot, w.r*1.12*sc, w.r*.48*sc, "#98683e");
+    spike(rot+1.95, w.r*.72*sc, w.r*.38*sc, "#845630");
+    spike(rot-1.75, w.r*.82*sc, w.r*.40*sc, "#a37445");
   } else if (w.kind === "stoneSpike") {
     ctx.fillStyle = "#858f98"; ctx.strokeStyle = "#191b1b"; ctx.lineWidth = 4;
     hexPath(w.r); ctx.fill(); ctx.stroke();
@@ -27627,7 +27741,7 @@ function drawWall(w) {
   }
   ctx.restore();
 
-  if (!isPlacedVehicleWall(w) && (w.maxHp || 0) > 0 && (w.hp ?? w.maxHp) < w.maxHp) {
+  if (!isPlacedVehicleWall(w) && !w.groundSpike && (w.maxHp || 0) > 0 && (w.hp ?? w.maxHp) < w.maxHp) {
     const ratio = smoothDamageRatio(w, (w.hp || 0) / Math.max(1, w.maxHp));
     drawTopHealthBar(w.x,w.y-w.r-13,Math.max(34,w.r*2),6,ratio,w.kind==="iron"?"#b7c0c6":(w.kind==="stone"||w.kind==="stoneSpike")?"#b8c5cf":"#c48a5a",w.kind==="iron"?"IRON WALL":(w.kind==="stone"||w.kind==="stoneSpike")?"STONE WALL":"WALL");
   }
@@ -33505,6 +33619,24 @@ window.__hostlAccountProgressChanged = function(_progress={}){
   // Account cards, permanent unlocks, stages and stat upgrades are server-owned.
   // Dedicated API actions refresh these values after a validated purchase/reward.
 };
+window.__hostlRecordAchievement = async function(id,context={}){
+  if(!accountState.loggedIn || !hostlSessionToken) return {ok:false};
+  try{
+    const response=await fetch("/api/achievements/unlock",{
+      method:"POST",headers:{"Content-Type":"application/json",...accountAuthHeaders()},
+      credentials:"same-origin",cache:"no-store",
+      body:JSON.stringify({id:String(id||""),context:{species:String(context?.species||"")}})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok || !data?.account) return {ok:false,error:data?.error||"achievement_save_failed"};
+    setAccountFromServer(data.account);
+    saveAccountSession();
+    syncAchievementAccountBridge();
+    syncAccountUi();
+    return data;
+  }catch(_){return {ok:false,error:"network_error"};}
+};
+
 function syncAchievementAccountBridge(){
   if(accountState.loggedIn && accountState.userId){
     if(!accountState.achievements || typeof accountState.achievements!=="object") accountState.achievements={};
