@@ -35101,7 +35101,16 @@ setTimeout(()=>{
     if(!el) return;
     clearTimeout(timer);
     el.dataset.mode = "celebrate";
-    timer = setTimeout(scheduleNext, 2250);
+    // Celebration CSS intentionally holds the celebrate pose. Resume the idle
+    // controller explicitly after the celebration instead of calling
+    // scheduleNext while the mode is still "celebrate" (which correctly
+    // refuses to interrupt an active celebration).
+    timer = setTimeout(() => {
+      const current = root();
+      if(current === el && current.dataset.mode === "celebrate") {
+        setMode("idle", 5200 + Math.random()*4200);
+      }
+    }, 2250);
   };
 
   function start(){
