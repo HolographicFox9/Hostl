@@ -504,15 +504,12 @@ function randomChestSpecies(){
   for(const row of rows){roll-=row.w;if(roll<=0)return row.v;}
   return rows[0]?.v||"dog";
 }
-const CHEST_THEMES=["fireElement","waterElement","lightningElement","powerElement","windElement","plantElement","stoneElement","earthElement","soundElement","arcticPulse","chromeWave","nightDrive","toxicReactor","solarPunk","viperwave","hologram","hyperwave","cyberCircuit","hacker","blackNeon","blackNight","thunderStorm","glitch","slime","auroraVale","prismTech","oceanAbyss","auroraBorealis","computerVirus","dragonForge","celestialCrown","titanStorm","goldenEclipse","saberFang","voidObsidian","bloodMoon","emberKingdom","crystalCavern","ancientRuins","explosion","castorianopsia"];
-// Theme unlock assignment v1 (frozen).
-// This list was randomized ONCE during development and is now hard-coded.
-// Nothing here rolls, reshuffles, or changes a theme's unlock method at runtime.
-// Classics stay free forever; every non-classic theme has exactly one fixed method.
-const THEME_GUEST_FREE=new Set(["forestGold","blueEmber","sunsetJungle","royalStone","mossCream","lavaNight","mintTech","oceanCoral","frostPine","desertDusk","crimsonSteel","neonArcade"]);
-const THEME_ACCOUNT_FREE=new Set(["stoneElement","strawberryMilk","honeyBee","candyComet","pumpkinMoon","arcticPulse","viperwave","hologram","hacker","blackNeon","thunderStorm","auroraVale","oceanAbyss","dragonForge","celestialCrown","goldenEclipse","crystalCavern","rainyWindow","owlNight","beardedDunes","moonPetal","kemonoCamp"]);
-const THEME_AD=new Set(["waterElement","lightningElement","powerElement","windElement","soundElement","rabbitMeadow","cottonCandy","roseQuartz","nightDrive","hyperwave","blackNight","glitch","prismTech","auroraBorealis","emberKingdom","ancientRuins","explosion","castorianopsia","deerGrove","autumnHearth","goldenPrairie"]);
-const THEME_GOLD=new Set(["fireElement","plantElement","earthElement","peachBunny","bubblegumSky","cozyPlush","blossomCandy","chromeWave","toxicReactor","solarPunk","cyberCircuit","slime","computerVirus","titanStorm","saberFang","voidObsidian","bloodMoon","sakuraBreeze","lavenderDream","quietMeadow","midnightGarden"]);
+const CHEST_THEMES=[]; // Temporarily disabled: only Forest and Celestial Crown are available themes.
+// Temporary theme availability: Forest is free for everyone; Celestial Crown is free with an account.
+const THEME_GUEST_FREE=new Set(["forestGold"]);
+const THEME_ACCOUNT_FREE=new Set(["celestialCrown"]);
+const THEME_AD=new Set();
+const THEME_GOLD=new Set();
 const THEME_ELEMENT=new Set(["fireElement","waterElement","lightningElement","powerElement","windElement","plantElement","stoneElement","earthElement","soundElement"]);
 const THEME_EPIC=new Set(["dragonForge","celestialCrown","titanStorm","goldenEclipse","saberFang","voidObsidian","bloodMoon","emberKingdom","crystalCavern","ancientRuins","explosion","castorianopsia"]);
 const THEME_COOL=new Set(["arcticPulse","chromeWave","nightDrive","toxicReactor","solarPunk","viperwave","hologram","hyperwave","cyberCircuit","hacker","blackNeon","blackNight","thunderStorm","glitch","slime","auroraVale","prismTech","oceanAbyss","auroraBorealis","computerVirus"]);
@@ -526,8 +523,8 @@ function themeGoldPrice(id){
   if(THEME_RELAX.has(id))return 2400;
   return 3000;
 }
-function isKnownTheme(id){return THEME_GUEST_FREE.has(id)||THEME_ACCOUNT_FREE.has(id)||THEME_AD.has(id)||THEME_GOLD.has(id);}
-function accountCanUseTheme(a,id){return isKnownTheme(id) && (THEME_GUEST_FREE.has(id)||THEME_ACCOUNT_FREE.has(id)||(Array.isArray(a?.unlockedThemes)&&a.unlockedThemes.includes(id)));}
+function isKnownTheme(id){return id==="forestGold"||id==="celestialCrown";}
+function accountCanUseTheme(a,id){return id==="forestGold"||(id==="celestialCrown"&&!!a);}
 
 const ACCOUNT_PET_TYPES=new Set(["dog","cat","dragon","rabbit","fox","owl","deer","wolf","snake","boar","bear","saber","clouded","fennec","queenbee","workerbee","dronebee"]);
 const ACCOUNT_FREE_STARTER_PETS=new Set(["dog","cat","dragon"]);

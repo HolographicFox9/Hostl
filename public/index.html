@@ -1498,7 +1498,7 @@
   }
 
 
-  /* ---------- 339 selectable home themes ---------- */
+  /* ---------- Home theme styling (two currently selectable themes) ---------- */
   #home{
     --ht-bg:#1E2D24;
     --ht-panel:#2B3F33;
@@ -6231,7 +6231,7 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
         </span>
       </label>
       <div class="theme-unlock-summary">
-        <span class="pill">Guest Free</span><span class="pill">Account Free</span><span class="pill">Gold Cubits</span><span class="pill">Watch Ad</span>
+        <span class="pill">Free for Everyone</span><span class="pill">Free with Account</span>
       </div>
       <label class="theme-effects-toggle background-effects-toggle" for="homeBackgroundEffectsToggle">
         <span class="theme-effects-toggle-copy">
@@ -8939,158 +8939,68 @@ function updateHomeThemeSelectionUi() {
   });
 }
 function buildHomeThemeGrid(force=false) {
-  try{ hostlMergeLocalThemeUnlocks?.(); }catch(_){}
   const grid = document.getElementById("homeThemeGrid");
   if (!grid) return;
-
-  // Account/friends polling calls syncAccountUi often. Rebuilding this entire
-  // grid replaces the DOM element currently under the mouse, which resets
-  // :hover and made cards pulse between normal/hover sizes. Only rebuild when
-  // theme access or the selected theme actually changed.
-  const sigAccount = window.__hostlThemeAccountState || {loggedIn:false,unlockedThemes:[]};
-  const sigUnlocked = Array.isArray(sigAccount.unlockedThemes) ? [...sigAccount.unlockedThemes].map(String).sort().join(",") : "";
-  const nextSignature = `${sigAccount.loggedIn?1:0}|${sigUnlocked}`;
+  const account = window.__hostlThemeAccountState || {loggedIn:false,unlockedThemes:[]};
+  const nextSignature = `${account.loggedIn?1:0}|${currentHomeTheme}`;
   if (!force && homeThemeGridSignature === nextSignature && grid.childElementCount > 0) return;
   homeThemeGridSignature = nextSignature;
   grid.innerHTML = "";
 
-  const classicThemeOrder = ["forestGold","blueEmber","sunsetJungle","royalStone","mossCream","lavaNight","mintTech","oceanCoral","frostPine","desertDusk","crimsonSteel","neonArcade"];
-  const elementThemeOrder = ["fireElement","waterElement","lightningElement","powerElement","windElement","plantElement","stoneElement","earthElement","soundElement"];
-  const cuteThemeOrder = ["strawberryMilk","peachBunny","bubblegumSky","honeyBee","cozyPlush","rabbitMeadow","blossomCandy","cottonCandy","candyComet","roseQuartz","pumpkinMoon"];
-  const coolThemeOrder = ["arcticPulse","chromeWave","nightDrive","toxicReactor","solarPunk","viperwave","hologram","hyperwave","cyberCircuit","hacker","blackNeon","blackNight","thunderStorm","glitch","slime","auroraVale","prismTech","oceanAbyss","auroraBorealis","computerVirus"];
-  const epicThemeOrder = ["dragonForge","celestialCrown","titanStorm","goldenEclipse","saberFang","voidObsidian","bloodMoon","emberKingdom","crystalCavern","ancientRuins","explosion","castorianopsia"];
-  const relaxingThemeOrder = ["sakuraBreeze","lavenderDream","rainyWindow","quietMeadow","deerGrove","owlNight","beardedDunes","moonPetal","kemonoCamp","autumnHearth","midnightGarden","goldenPrairie"];
-  const known = [...classicThemeOrder,...elementThemeOrder,...cuteThemeOrder,...coolThemeOrder,...epicThemeOrder,...relaxingThemeOrder];
-  const otherThemeOrder = Object.keys(HOME_THEMES).filter(id => !known.includes(id));
-
-  // Theme unlock assignment v1 (frozen).
-  // These methods were randomized ONCE while building this version, then written
-  // directly into the game. They NEVER reroll when the menu opens, on a new day,
-  // after a login, or after an update unless we intentionally edit this table.
-  const guestFree = new Set([...classicThemeOrder]);
-  const accountFree = new Set([
-    "stoneElement",
-    "strawberryMilk","honeyBee","candyComet","pumpkinMoon",
-    "arcticPulse","viperwave","hologram","hacker","blackNeon","thunderStorm","auroraVale","oceanAbyss",
-    "dragonForge","celestialCrown","goldenEclipse","crystalCavern",
-    "rainyWindow","owlNight","beardedDunes","moonPetal","kemonoCamp"
-  ]);
-  const adThemes = new Set([
-    "waterElement","lightningElement","powerElement","windElement","soundElement",
-    "rabbitMeadow","cottonCandy","roseQuartz",
-    "nightDrive","hyperwave","blackNight","glitch","prismTech","auroraBorealis",
-    "emberKingdom","ancientRuins","explosion","castorianopsia",
-    "deerGrove","autumnHearth","goldenPrairie"
-  ]);
-  const goldThemes = new Set([
-    "fireElement","plantElement","earthElement",
-    "peachBunny","bubblegumSky","cozyPlush","blossomCandy",
-    "chromeWave","toxicReactor","solarPunk","cyberCircuit","slime","computerVirus",
-    "titanStorm","saberFang","voidObsidian","bloodMoon",
-    "sakuraBreeze","lavenderDream","quietMeadow","midnightGarden"
-  ]);
-  const account = window.__hostlThemeAccountState || {loggedIn:false,unlockedThemes:[],goldCubits:0};
-  const owned = new Set(Array.isArray(account.unlockedThemes) ? account.unlockedThemes : []);
-  const categoryOf = id => guestFree.has(id) ? "guest" : accountFree.has(id) ? "account" : adThemes.has(id) ? "ad" : goldThemes.has(id) ? "gold" : "gold";
-  const priceOf = id => {
-    if (elementThemeOrder.includes(id)) return 1800;
-    if (epicThemeOrder.includes(id)) return ["bloodMoon","voidObsidian","goldenEclipse"].includes(id) ? 7000 : 5000;
-    if (coolThemeOrder.includes(id)) return ["glitch","hologram","hacker","computerVirus"].includes(id) ? 4200 : 3000;
-    if (cuteThemeOrder.includes(id)) return 2200;
-    if (relaxingThemeOrder.includes(id)) return 2400;
-    return 3000;
-  };
-  const isUnlocked = id => guestFree.has(id) || (account.loggedIn && accountFree.has(id)) || owned.has(id);
-
-  const unlockedOrder = Array.isArray(account.unlockedThemes) ? account.unlockedThemes.map(String).filter(id=>HOME_THEMES[id]) : [];
-  const permanentNewestFirst = [...new Set(unlockedOrder)].reverse();
-  const permanentOwned = new Set(permanentNewestFirst);
-  const allThemeOrder = [...classicThemeOrder,...elementThemeOrder,...cuteThemeOrder,...coolThemeOrder,...epicThemeOrder,...relaxingThemeOrder,...otherThemeOrder];
-  // "Owned Themes" means every theme the current player can use right now.
-  // Permanent purchases/ad/code unlocks are shown first (newest first), followed
-  // by free/account themes. Lower groups contain only themes not yet owned.
-  // Stable pseudo-random order: mixed-looking, but it does not reshuffle while
-  // the player is browsing. This prevents CUTE/COOL/EPIC/etc. from forming
-  // long blocks inside one acquisition section.
-  const themeMixKey = id => {
-    let h=2166136261>>>0;
-    const text=`hostl-theme-mix-v1:${id}`;
-    for(let i=0;i<text.length;i++){ h=Math.imul(h^text.charCodeAt(i),16777619)>>>0; }
-    return h;
-  };
-  const mixThemeOrder = ids => [...ids].sort((a,b)=>(themeMixKey(a)-themeMixKey(b)) || a.localeCompare(b));
-
-  const otherOwned = mixThemeOrder(allThemeOrder.filter(id=>HOME_THEMES[id] && isUnlocked(id) && !permanentOwned.has(id)));
-  const allOwnedThemes = [...permanentNewestFirst,...otherOwned];
-  const groups = [
-    {key:"owned",title:"Owned Themes",desc:"Every theme you can use. New permanent unlocks appear first.",ids:allOwnedThemes},
-    {key:"account",title:"Free with Account",desc:"A mixed selection of styles that unlock automatically with a HOSTL account.",ids:mixThemeOrder(allThemeOrder.filter(id=>accountFree.has(id) && !isUnlocked(id)))},
-    {key:"gold",title:"Gold Cubits",desc:"A mixed selection of permanent themes purchased with Gold Cubits.",ids:mixThemeOrder(allThemeOrder.filter(id=>goldThemes.has(id) && !isUnlocked(id)))},
-    {key:"ad",title:"Watch Ad",desc:"A mixed selection of permanent themes earned by watching a rewarded ad.",ids:mixThemeOrder(allThemeOrder.filter(id=>adThemes.has(id) && !isUnlocked(id)))},
+  const themes = [
+    {id:"forestGold", badge:"FREE", unlockText:"Free for Everyone", actionText:"Use Theme", unlocked:true},
+    {id:"celestialCrown", badge:"ACCOUNT", unlockText:"Free with Account", actionText:account.loggedIn?"Use Theme":"Sign In to Unlock", unlocked:!!account.loggedIn}
   ];
+  const heading=document.createElement("div");
+  heading.className="theme-group";
+  heading.innerHTML='<div class="theme-group-title">Available Themes</div><div class="theme-group-desc">These are the only themes available right now. More themes will return as they are redesigned.</div>';
+  grid.appendChild(heading);
 
-  const addHeading = g => {
-    const h=document.createElement("div"); h.className="theme-group";
-    h.innerHTML=`<div class="theme-group-title">${g.title}</div><div class="theme-group-desc">${g.desc}</div>`;
-    grid.appendChild(h);
-  };
-
-  for (const group of groups) {
-    const ids=group.ids.filter(id=>HOME_THEMES[id]); if(!ids.length) continue;
-    addHeading(group);
-    for (const id of ids) {
-      const theme=HOME_THEMES[id]; const unlocked=isUnlocked(id); const cat=categoryOf(id); const price=priceOf(id);
-      const btn=document.createElement("div");
-      btn.dataset.themeId=id;
-      btn.dataset.unlocked=unlocked?"1":"0";
-      btn.className=`theme-choice ${unlocked?"":"locked"} unlocked-${cat}` + (id===currentHomeTheme?" selected":"");
-      const moodBadge = elementThemeOrder.includes(id) ? "ELEMENT" : cuteThemeOrder.includes(id) ? "CUTE" : coolThemeOrder.includes(id) ? "COOL" : epicThemeOrder.includes(id) ? "EPIC" : relaxingThemeOrder.includes(id) ? "RELAX" : "CLASSIC";
-      // Acquisition info lives beside COOL / EPIC / CUTE / etc., never over
-      // the color palette. Once a paid theme is owned, its old price disappears.
-      let unlockText = unlocked
-        ? (cat==="guest" ? "Free" : cat==="account" ? "Account Free" : "Owned")
-        : cat==="account" ? "Account Free" : cat==="ad" ? "Watch Ad" : `${price.toLocaleString()} Gold Cubits`;
-      let actionText = unlocked ? (id===currentHomeTheme?"Selected":"Use Theme") : cat==="account" ? "Sign In to Unlock" : cat==="ad" ? "Watch Ad" : "Buy";
-      btn.innerHTML = `
-        <span class="theme-choice-bg" style="background:${themePreviewBackground(theme)}"></span>
-        <span class="theme-choice-content">
-          <span class="theme-card-meta">
-            <span class="theme-element-badge theme-badge-${moodBadge.toLowerCase()}">${moodBadge}</span>
-            <span class="theme-unlock-badge">${unlockText}</span>
-          </span>
-          <span class="theme-choice-name">${theme.name}</span>
-          <span class="theme-choice-desc">${theme.desc}</span>
+  for (const item of themes) {
+    const theme=HOME_THEMES[item.id];
+    if(!theme) continue;
+    const selected=item.id===currentHomeTheme;
+    const btn=document.createElement("div");
+    btn.dataset.themeId=item.id;
+    btn.dataset.unlocked=item.unlocked?"1":"0";
+    btn.className=`theme-choice ${item.unlocked?"":"locked"} ${item.id==="celestialCrown"?"unlocked-account":"unlocked-guest"}`+(selected?" selected":"");
+    btn.innerHTML=`
+      <span class="theme-choice-bg" style="background:${themePreviewBackground(theme)}"></span>
+      <span class="theme-choice-content">
+        <span class="theme-card-meta">
+          <span class="theme-element-badge">${item.badge}</span>
+          <span class="theme-unlock-badge">${item.unlockText}</span>
         </span>
-        <span class="theme-card-footer">
-          <span class="theme-swatch-row">
-            <span class="theme-mini-swatch" style="background:${theme.primary}"></span>
-            <span class="theme-mini-swatch" style="background:${theme.secondary}"></span>
-            <span class="theme-mini-swatch" style="background:${theme.accent}"></span>
-            <span class="theme-selected-pill">${id===currentHomeTheme?"Selected":""}</span>
-          </span>
-          <span class="theme-lock-state"><button class="theme-action" type="button">${actionText}</button></span>
-        </span>`;
-      const action=btn.querySelector(".theme-action");
-      action.addEventListener("click", async (e)=>{
-        e.stopPropagation();
-        if (isUnlocked(id)) { applyHomeTheme(id,true); return; }
-        if (!account.loggedIn) { window.__hostlOpenAccountForTheme?.(); return; }
-        if (cat==="gold") await window.__hostlBuyTheme?.(id,price);
-        else if (cat==="ad") await window.__hostlUnlockAdTheme?.(id);
-      });
-      btn.addEventListener("click",()=>{ if(isUnlocked(id)) applyHomeTheme(id,true); });
-      grid.appendChild(btn);
-    }
+        <span class="theme-choice-name">${theme.name}</span>
+        <span class="theme-choice-desc">${theme.desc}</span>
+      </span>
+      <span class="theme-card-footer">
+        <span class="theme-swatch-row">
+          <span class="theme-mini-swatch" style="background:${theme.primary}"></span>
+          <span class="theme-mini-swatch" style="background:${theme.secondary}"></span>
+          <span class="theme-mini-swatch" style="background:${theme.accent}"></span>
+          <span class="theme-selected-pill">${selected?"Selected":""}</span>
+        </span>
+        <span class="theme-lock-state"><button class="theme-action" type="button">${selected&&item.unlocked?"Selected":item.actionText}</button></span>
+      </span>`;
+    const action=btn.querySelector(".theme-action");
+    action.addEventListener("click",(e)=>{
+      e.stopPropagation();
+      if(item.unlocked){applyHomeTheme(item.id,true);return;}
+      window.__hostlOpenAccountForTheme?.();
+    });
+    btn.addEventListener("click",()=>{
+      if(item.unlocked) applyHomeTheme(item.id,true);
+      else window.__hostlOpenAccountForTheme?.();
+    });
+    grid.appendChild(btn);
   }
   updateHomeThemeSelectionUi();
 }
 
 window.__hostlRefreshThemeAccess = function(){
   const account=window.__hostlThemeAccountState||{loggedIn:false,unlockedThemes:[]};
-  const guest=new Set(["forestGold","blueEmber","sunsetJungle","royalStone","mossCream","lavaNight","mintTech","oceanCoral","frostPine","desertDusk","crimsonSteel","neonArcade"]);
-  const acct=new Set(["stoneElement","strawberryMilk","honeyBee","candyComet","pumpkinMoon","arcticPulse","viperwave","hologram","hacker","blackNeon","thunderStorm","auroraVale","oceanAbyss","dragonForge","celestialCrown","goldenEclipse","crystalCavern","rainyWindow","owlNight","beardedDunes","moonPetal","kemonoCamp"]);
-  const owned=new Set(Array.isArray(account.unlockedThemes)?account.unlockedThemes:[]);
-  const allowed=guest.has(currentHomeTheme)||owned.has(currentHomeTheme)||(account.loggedIn&&acct.has(currentHomeTheme));
+  const allowed=currentHomeTheme==="forestGold"||(currentHomeTheme==="celestialCrown"&&!!account.loggedIn);
   if(!allowed) applyHomeTheme("forestGold",true); else buildHomeThemeGrid();
 };
 
@@ -33520,7 +33430,8 @@ window.__hostlAuthorizeRevive = async function(runId,method){
 
 window.__hostlUnlockAdTheme = async function(themeId){
   themeId=String(themeId||"");
-  if(!themeId) return;
+  // Only Forest and the account-free Celestial Crown are currently available.
+  if(!["forestGold","celestialCrown"].includes(themeId)) return;
   hostlMergeLocalThemeUnlocks?.();
   const already=(accountState.unlockedThemes||[]).map(String).includes(themeId);
   if(already){
@@ -34334,8 +34245,8 @@ function syncChestUi() {
 }
 
 function availableChestThemes() {
-  const ids=["fireElement","waterElement","lightningElement","powerElement","windElement","plantElement","stoneElement","earthElement","soundElement","arcticPulse","chromeWave","nightDrive","toxicReactor","solarPunk","viperwave","hologram","hyperwave","cyberCircuit","hacker","blackNeon","blackNight","thunderStorm","glitch","slime","auroraVale","prismTech","oceanAbyss","auroraBorealis","computerVirus","dragonForge","celestialCrown","titanStorm","goldenEclipse","saberFang","voidObsidian","bloodMoon","emberKingdom","crystalCavern","ancientRuins","explosion","castorianopsia"];
-  return ids.filter(t=>!accountState.unlockedThemes.includes(t));
+  // Theme drops are paused while the theme collection is being redesigned.
+  return [];
 }
 function chestRandomInt(min,max) {
   return Math.floor(min + Math.random() * (max - min + 1));
