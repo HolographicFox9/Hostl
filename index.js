@@ -362,22 +362,53 @@ function grantStarterPetUnlockNormal(a,type,minStage="baby") {
   const after=JSON.stringify({owned:!!a.ownedStarters[`start_${t}`],stage:a.petStages[t]||"baby",cards:a.speciesCards[t]||0,upgrades:a.petStatUpgrades[t]||{}});
   return before!==after;
 }
+function grantTCompensation(a) {
+  if(!a || typeof a!=="object")return false;
+  if(!a.specialRewardRepairs || typeof a.specialRewardRepairs!=="object" || Array.isArray(a.specialRewardRepairs))a.specialRewardRepairs={};
+  if(a.specialRewardRepairs.tCompensationV1)return false;
+  ensureGoldCubits(a);
+  ensurePetProgressState(a);
+  ensureEconomyState(a);
+  addGoldCubits(a,800);
+  addSpeciesCardsNormal(a,"saber",1000);
+  const grantedMaterials={};
+  for(const [id,item] of Object.entries(MATERIAL_CATALOG)){
+    if((item.rarity==="Common" || item.rarity==="Rare") && Number.isFinite(Number(item.price))){
+      const quantity=10+Math.floor(Math.random()*11);
+      addMaterial(a,id,quantity);
+      grantedMaterials[id]=quantity;
+    }
+  }
+  a.specialRewardRepairs.tCompensationV1={at:Date.now(),materials:grantedMaterials};
+  return true;
+}
 function repairSpecialPromoEntitlements(a) {
   if(!a || typeof a!=="object") return false;
   let changed=false;
   if(!a.specialRewardRepairs || typeof a.specialRewardRepairs!=="object" || Array.isArray(a.specialRewardRepairs)) a.specialRewardRepairs={};
   if(!a.speciesCards || typeof a.speciesCards!=="object" || Array.isArray(a.speciesCards)) a.speciesCards={};
   const codes=Array.isArray(a.redeemedCodes)?a.redeemedCodes.map(x=>String(x).toUpperCase()):[];
-  const hasTester=codes.includes("SCCTT") || codes.includes("SCCTT2") || Math.max(0,Math.floor(Number(a.testerRank)||0))===1;
+  const hasTester=codes.includes("SCCTT") || codes.includes("SCCTT2") || codes.includes("T") || Math.max(0,Math.floor(Number(a.testerRank)||0))===1;
+  const hasLegacyTesterRewards=codes.includes("SCCTT") || codes.includes("SCCTT2") || (Math.max(0,Math.floor(Number(a.testerRank)||0))===1 && !codes.includes("T"));
+  // T compensation is also applied to the original claimant after an update.
+  // The marker makes this a one-time account grant, even across logins/recovery.
+  if(codes.includes("T") && !a.specialRewardRepairs.tCompensationV1){
+    grantTCompensation(a);
+    changed=true;
+  }
   if(hasTester){
     if(Math.max(0,Math.floor(Number(a.testerRank)||0))!==1){a.testerRank=1;changed=true;}
     ensureTitleState(a);
     if(!a.unlockedTitles.includes("#1 Tester")){a.unlockedTitles.push("#1 Tester");changed=true;}
-    if(grantStarterPetUnlockNormal(a,"saber","adult"))changed=true;
-    if(!a.specialRewardRepairs.sccttSaberCardsV1){
-      const old=Math.max(0,Math.floor(Number(a.speciesCards.saber)||0));
-      if(old<500){a.speciesCards.saber=500;changed=true;}
-      a.specialRewardRepairs.sccttSaberCardsV1=Date.now(); changed=true;
+    // The T promo code grants the #1 Tester identity/title only. Keep the older
+    // Saber starter/card bonus exclusive to the original tester entitlements.
+    if(hasLegacyTesterRewards){
+      if(grantStarterPetUnlockNormal(a,"saber","adult"))changed=true;
+      if(!a.specialRewardRepairs.sccttSaberCardsV1){
+        const old=Math.max(0,Math.floor(Number(a.speciesCards.saber)||0));
+        if(old<500){a.speciesCards.saber=500;changed=true;}
+        a.specialRewardRepairs.sccttSaberCardsV1=Date.now(); changed=true;
+      }
     }
   }
   const hasOwnerCode=codes.includes("OVCC") || codes.includes("OVCC2");
@@ -1152,6 +1183,14 @@ const PROMO_CODES = new Map([
       speciesCards: { saber: 1000, queenbee: 40 },
       starterPets: [{ type: "saber", stage: "adult" }]
     }
+  }],
+  ["T", {
+    globalOnce: true,
+    reward: {
+      title: "#1 Tester",
+      testerRank: 1,
+      tCompensation: true
+    }
   }]
 ]);
 function normalizePromoCode(value) {
@@ -1189,6 +1228,7 @@ function applyPromoRewardThroughNormalSystems(a,reward={}){
     if(!a.title&&grantedTitle)a.title=grantedTitle;
   }
   if(Number(reward.testerRank)>0)a.testerRank=Math.max(Math.max(0,Math.floor(Number(a.testerRank)||0)),Math.floor(Number(reward.testerRank)||0));
+  if(reward.tCompensation)grantTCompensation(a);
   if(Number(reward.ownerRank)>0){
     a.ownerRank=Math.max(Math.max(0,Math.floor(Number(a.ownerRank)||0)),Math.floor(Number(reward.ownerRank)||0));
     if(!a.unlockedTitles.includes("Owner"))a.unlockedTitles.push("Owner");
