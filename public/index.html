@@ -15508,6 +15508,11 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
   // against these same hitboxes while its connected-spine angle is constrained.
   const spineObstacleResources = queryStaticNearby("resources", hx, hy, Math.max(300, packedW + 220))
     .filter(r => r && r.alive && r.type !== "pond" && r.type !== "river");
+  // Remember which side each joint used to bend around an obstacle. This keeps
+  // the tail from switching sides when the snake turns or an overlap changes slightly.
+  if (!Array.isArray(a._viperObstacleSide) || a._viperObstacleSide.length !== n) {
+    a._viperObstacleSide = Array.from({length:n}, () => 0);
+  }
   for (let pass = 0; pass < passes; pass++) {
     for (let i = n - 2; i >= 0; i--) {
       const lead = spineW[i + 1];
@@ -15563,29 +15568,61 @@ function drawSeparatedViperSkin(a, selected, cfg, stage) {
 
         // A clear joint follows its normal spine calculation without interference.
         if (baseOverlap > 0.1) {
-          let bestAngle = baseAngle, bestOverlap = baseOverlap, bestDelta = 0;
-          const angleSteps = 32;
-          for (let sample = 0; sample <= angleSteps; sample++) {
-            const offset = -maxBend + (2 * maxBend * sample / angleSteps);
-            const testAngle = parentAngle + offset;
-            const testX = lead.x + Math.cos(testAngle) * L;
-            const testY = lead.y + Math.sin(testAngle) * L;
-            let totalOverlap = 0;
-            for (const obstacle of spineObstacleResources) {
-              const hit = deepestResourceOverlap(obstacle, testX, testY, jointRadius);
-              if (hit && hit.overlap > 0.1) totalOverlap += hit.overlap;
-            }
-            let delta = testAngle - baseAngle;
-            while (delta > Math.PI) delta -= Math.PI * 2;
-            while (delta < -Math.PI) delta += Math.PI * 2;
-            const absDelta = Math.abs(delta);
-            if (totalOverlap < bestOverlap - 0.001 ||
-                (Math.abs(totalOverlap - bestOverlap) <= 0.001 && absDelta < bestDelta)) {
-              bestOverlap = totalOverlap;
-              bestDelta = absDelta;
-              bestAngle = testAngle;
+          // Search outward from the current angle, not across the entire bend
+          // range. The old global-minimum search could select the far side of an
+          // obstacle in one frame, making the tail appear to teleport through it.
+          let bestAngle = baseAngle;
+          let bestOverlap = baseOverlap;
+          let bestDelta = 0;
+          let foundClear = false;
+          const rawBaseOffset = baseAngle - parentAngle;
+          let baseOffset = rawBaseOffset;
+          while (baseOffset > Math.PI) baseOffset -= Math.PI * 2;
+          while (baseOffset < -Math.PI) baseOffset += Math.PI * 2;
+          baseOffset = Math.max(-maxBend, Math.min(maxBend, baseOffset));
+          const preferredSide = a._viperObstacleSide[i] || 1;
+          const angleStep = 0.045;
+          const maxSteps = Math.ceil((maxBend * 2) / angleStep);
+
+          for (let step = 1; step <= maxSteps && !foundClear; step++) {
+            // Check the remembered side first. Only consider the opposite side
+            // at the same distance if the preferred side cannot clear the joint.
+            for (const side of [preferredSide, -preferredSide]) {
+              const offset = baseOffset + side * step * angleStep;
+              if (offset < -maxBend || offset > maxBend) continue;
+              const testAngle = parentAngle + offset;
+              const testX = lead.x + Math.cos(testAngle) * L;
+              const testY = lead.y + Math.sin(testAngle) * L;
+              let totalOverlap = 0;
+              for (const obstacle of spineObstacleResources) {
+                const hit = deepestResourceOverlap(obstacle, testX, testY, jointRadius);
+                if (hit && hit.overlap > 0.1) totalOverlap += hit.overlap;
+              }
+              const delta = step * angleStep;
+              if (totalOverlap < bestOverlap - 0.001 ||
+                  (Math.abs(totalOverlap - bestOverlap) <= 0.001 && delta < bestDelta)) {
+                bestOverlap = totalOverlap;
+                bestDelta = delta;
+                bestAngle = testAngle;
+              }
+              if (totalOverlap <= 0.1) {
+                bestAngle = testAngle;
+                a._viperObstacleSide[i] = side;
+                foundClear = true;
+                break;
+              }
             }
           }
+          // Even when the opposite side is the only clear route, move toward it
+          // over several frames. This prevents a sudden cross-obstacle snap.
+          let bendChange = bestAngle - baseAngle;
+          while (bendChange > Math.PI) bendChange -= Math.PI * 2;
+          while (bendChange < -Math.PI) bendChange += Math.PI * 2;
+          const maxFrameBend = Math.max(0.06, Math.min(0.18, visualDt * 10));
+          bendChange = Math.max(-maxFrameBend, Math.min(maxFrameBend, bendChange));
+          bestAngle = baseAngle + bendChange;
+          // If no fully clear angle exists inside the allowed bend, use the
+          // least-overlapping nearby angle rather than jumping to a distant one.
           dx = Math.cos(bestAngle);
           dy = Math.sin(bestAngle);
           d = 1;
