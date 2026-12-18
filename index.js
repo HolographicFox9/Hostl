@@ -1580,6 +1580,14 @@ app.post("/api/revive-authorization", requireAccount, async (req,res)=>{
     const proof=verifyRewardedAdProof(a,req.body?.adProof,"revive",runId);
     if(!proof.ok)return res.status(proof.status).json({ok:false,error:proof.error,rewardedAdsConfigured:REWARDED_ADS_CONFIGURED,account:publicAccount(a)});
     consumeRewardedAdProof(a,proof);
+  }else if(method==="house_ad"){
+    // HOSTL's own family promotion is separate from Google inventory. Keep the
+    // free first-party revive limited to one claim for each run ID per account.
+    if(!a.hostlHouseAdReviveClaims || typeof a.hostlHouseAdReviveClaims!=="object" || Array.isArray(a.hostlHouseAdReviveClaims))a.hostlHouseAdReviveClaims={};
+    if(a.hostlHouseAdReviveClaims[runId])return res.status(409).json({ok:false,error:"house_ad_revive_already_claimed",account:publicAccount(a)});
+    a.hostlHouseAdReviveClaims[runId]=Date.now();
+    const claims=Object.entries(a.hostlHouseAdReviveClaims).sort((x,y)=>Number(y[1]||0)-Number(x[1]||0)).slice(0,200);
+    a.hostlHouseAdReviveClaims=Object.fromEntries(claims);
   }else if(method==="cubits"){
     if(ensureGoldCubits(a)<HOSTL_CUBIT_REVIVE_COST)return res.status(409).json({ok:false,error:"not_enough_cubits",cost:HOSTL_CUBIT_REVIVE_COST,account:publicAccount(a)});
     setGoldCubits(a,ensureGoldCubits(a)-HOSTL_CUBIT_REVIVE_COST);

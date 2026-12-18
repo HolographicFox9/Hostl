@@ -10037,6 +10037,12 @@ const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENT_DEFS.map(a=>[a.id,a]));
 let achievementToastQueue=[];
 let achievementToastBusy=false;
 const achievementToastShownKeys=new Set();
+const achievementSavePromises = new Set();
+window.__hostlWaitForAchievementSaves = async function(){
+  while(achievementSavePromises.size){
+    await Promise.allSettled([...achievementSavePromises]);
+  }
+};
 let guestAchievementSession=(meta.guestAchievements && typeof meta.guestAchievements==="object" && !Array.isArray(meta.guestAchievements)) ? {...meta.guestAchievements} : {};
 let achievementPendingKeys=new Set();
 function achievementAccountBridge(){
@@ -10095,7 +10101,7 @@ function unlockAchievement(id,context={},forceAccountSave=false){
     // and its one-time reward are saved to Firestore immediately.
     if(net?.room && !forceAccountSave)return false;
     achievementPendingKeys.add(id);
-    Promise.resolve(window.__hostlRecordAchievement?.(id,context)).then(result=>{
+    const achievementSavePromise = Promise.resolve(window.__hostlRecordAchievement?.(id,context)).then(result=>{
       if(result?.account){
         const saved=result.account;
         if(typeof window.__hostlAcceptAccountSnapshot==="function") window.__hostlAcceptAccountSnapshot(saved);
@@ -10105,7 +10111,11 @@ function unlockAchievement(id,context={},forceAccountSave=false){
         queueAchievementToast(def,result.achievements?.[0]?.rewardSummary||def.rewardText);
       }
       updateAchievementUI();
-    }).catch(()=>{}).finally(()=>achievementPendingKeys.delete(id));
+    }).catch(()=>{}).finally(()=>{
+      achievementPendingKeys.delete(id);
+      achievementSavePromises.delete(achievementSavePromise);
+    });
+    achievementSavePromises.add(achievementSavePromise);
     return true;
   }
   if(guestAchievementSession[id])return false;
@@ -31421,13 +31431,13 @@ function captureDeathCarrySnapshot(){
 }
 function updateReviveDeathUi(message=""){
   const btn=el("reviveBtn"),status=el("reviveStatus");if(!btn||!status)return;
-  const logged=!!window.__hostlIsAccountLoggedIn?.(),adsReady=!!window.__hostlRewardedAdsReady?.();
+  const logged=!!window.__hostlIsAccountLoggedIn?.();
   btn.disabled=!!game.revivePending;
   if(!logged){btn.textContent="Sign In to Revive";status.textContent=message||"Rewarded revives use your HOSTL account so the ad reward can be verified.";return;}
   if(!game.reviveAdUsed){
-    btn.textContent=adsReady?"Watch Ad to Revive":"Watch Sister's Ad (preview)";
+    btn.textContent="Watch HOSTL Ad to Revive";
     btn.disabled=btn.disabled;
-    status.textContent=message||(adsReady?"First revive this run uses a rewarded ad. You return with your pet and part of your supplies.":"You can preview the family book ad here; revive rewards still need server-side verification.");
+    status.textContent=message||"Your first revive this run is free after a HOSTL family ad. You return with your pet and part of your supplies.";
   }else{
     const balance=Number(window.__hostlGetGoldCubits?.()??0),cost=100;
     btn.textContent=`Revive — ${cost} Gold Cubits`;btn.disabled=btn.disabled||balance<cost;
@@ -31465,11 +31475,18 @@ function finishRewardedRevive(serverData={}){
 }
 async function requestRunRevive(){
   if(!game.over||game.revivePending)return;
-  if(!window.__hostlIsAccountLoggedIn?.()){try{window.__hostlOpenAccountForTheme?.();}catch(_){}updateReviveDeathUi("Sign in first so HOSTL can verify the rewarded revive.");return;}
-  const method=game.reviveAdUsed?"cubits":"ad";game.revivePending=true;updateReviveDeathUi(method==="ad"?"Opening rewarded ad…":"Authorizing Cubit revive…");
+  if(!window.__hostlIsAccountLoggedIn?.()){try{window.__hostlOpenAccountForTheme?.();}catch(_){}updateReviveDeathUi("Sign in first so HOSTL can save and authorize your revive.");return;}
+  const method=game.reviveAdUsed?"cubits":"house_ad";
+  game.revivePending=true;
+  updateReviveDeathUi(method==="house_ad"?"Opening HOSTL's family ad…":"Authorizing Cubit revive…");
+  if(method==="house_ad"){
+    let completed=false;
+    try{completed=!!(await window.__hostlShowSisterBookAd?.("revive"));}catch(_){}
+    if(!completed){game.revivePending=false;updateReviveDeathUi("The ad did not finish. You can try the free revive again.");return;}
+  }
   const result=await window.__hostlAuthorizeRevive?.(game.runId,method);
   if(!result?.ok){game.revivePending=false;updateReviveDeathUi(result?.message||"That revive could not be authorized.");return;}
-  if(method==="ad")game.reviveAdUsed=true;
+  if(method==="house_ad")game.reviveAdUsed=true;
   if(net.room){
     try{
       net.room.send("revive",{reviveToken:String(result.reviveToken||"")});
@@ -32825,7 +32842,7 @@ function enterGameplayUi() {
   last = performance.now();
 }
 
-const HOSTL_PLAY_INTERSTITIAL_CHANCE=.40;
+const HOSTL_PLAY_INTERSTITIAL_CHANCE=1.0; // Always show one of HOSTL's own ads before entering a run.
 async function maybeShowPlayInterstitial(){
   if(Math.random()>=HOSTL_PLAY_INTERSTITIAL_CHANCE)return false;
   try{return await window.__hostlShowSisterBookAd("play_start");}catch(_){return false;}
@@ -32942,7 +32959,16 @@ el("restartBtn").addEventListener("click", (e) => {
   // session state until the player actually returns Home after death.
   resetGame({preserveLiveWorld:true});
 });
-el("homeBtn").addEventListener("click", () => {
+let homeReloadInProgress = false;
+el("homeBtn").addEventListener("click", async () => {
+  if (homeReloadInProgress) return;
+  homeReloadInProgress = true;
+  el("homeBtn").disabled = true;
+  // Persist guest progress locally and wait for any signed-in achievement
+  // unlock/reward requests to finish before reloading the page for AdSense.
+  try { saveMeta(); } catch (_) {}
+  try { await window.__hostlWaitForAchievementSaves?.(); } catch (_) {}
+  try { saveMeta(); } catch (_) {}
   if(game.hiveInterior?.active&&net.room){try{net.room.send("hiveExit",{hiveId:game.hiveInterior.hiveId||""});}catch(_){}}
   game.hiveInterior=null;
   const returningHomeAfterDeath = !!(game.over || player.dead);
@@ -32988,6 +33014,9 @@ el("homeBtn").addEventListener("click", () => {
   game.homeCamReady = false;
   setupHome();
   if(net.enabled&&!net.room&&!net.connecting)setTimeout(()=>connectMultiplayer({silent:true}),0);
+  // A real document reload gives Google Auto ads a page-load transition
+  // opportunity. Google still decides whether the vignette is eligible.
+  window.location.reload();
 });
 
 // Safe bridge used by the account layer (which lives outside this main game scope).
@@ -35082,7 +35111,7 @@ setTimeout(()=>{
   ];
 
   const REWARD_WHERES = new Set(["reward","theme","dailyCubits","dailyChest","revive","play_start"]);
-  const SHOW_CHANCE = 0.40; // 40% chance for non-reward ads
+  const SHOW_CHANCE = 0.40; // Applies only to optional non-reward placements; play and revive are guaranteed.
 
   const overlay = document.getElementById("hostlSisterAd");
   const video = document.getElementById("hostlSisterAdVideo");
@@ -35145,7 +35174,7 @@ setTimeout(()=>{
     if (active) return Promise.resolve(false);
 
     const isReward = REWARD_WHERES.has(String(where || "reward"));
-    // Non-reward (e.g. play_start): only 40% chance to show an ad
+    // Optional non-reward placements may be skipped. Play-start and revive are required placements.
     if (!isReward && Math.random() >= SHOW_CHANCE) {
       return Promise.resolve(true); // treated as "no ad needed / skipped cleanly"
     }
