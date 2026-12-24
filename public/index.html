@@ -6032,6 +6032,7 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
   </div>
 
   <div id="minimapWrap"><canvas id="minimap" width="140" height="140"></canvas></div>
+  <button id="mobileLeaderboardBtn" type="button" aria-label="Open leaderboard">🏆 Ranks</button>
 
   <div id="timeBanner">Day</div>
 
@@ -35439,3 +35440,90 @@ setTimeout(()=>{
   }
 }
 </style>
+
+
+<style id="hostl-mobile-hud-cleanup">
+/* Mobile-only HUD cleanup. Desktop layout and controls remain unchanged. */
+#mobileLeaderboardBtn{display:none;}
+@media (max-width:900px), (pointer:coarse) {
+  body.mobile-performance #minimapWrap {
+    width:76px !important;height:76px !important;border-radius:9px !important;
+  }
+  body.mobile-performance #mobileLeaderboardBtn {
+    display:flex;position:absolute;
+    top:calc(var(--phone-top) + 4px);left:calc(var(--phone-left) + 4px);
+    z-index:18;align-items:center;justify-content:center;gap:4px;
+    min-height:32px;padding:6px 10px;border:1px solid rgba(243,207,122,.42);
+    border-radius:9px;background:rgba(16,25,19,.90);color:#f5e6c6;
+    font:800 10px inherit;box-shadow:0 4px 12px rgba(0,0,0,.24);pointer-events:auto;
+  }
+  body.mobile-performance #playerLeaderboard{display:none;}
+  body.mobile-performance.leaderboard-open::before {
+    content:"";position:fixed;inset:0;z-index:49;background:rgba(0,0,0,.62);backdrop-filter:blur(3px);
+  }
+  body.mobile-performance.leaderboard-open #playerLeaderboard {
+    display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(88vw,390px);max-height:min(70dvh,520px);overflow:auto;z-index:50;
+    pointer-events:auto;border-radius:15px;box-shadow:0 18px 50px rgba(0,0,0,.48);
+  }
+  body.mobile-performance.leaderboard-open #leaderboardRows {
+    max-height:calc(min(70dvh,520px) - 48px);overflow:auto;
+  }
+  /* Chat stays along the left side, above the movement joystick and clear of the hotbar. */
+  body.mobile-performance #chatToggle {
+    left:calc(var(--phone-left) + 5px);top:50%;bottom:auto;transform:translateY(-50%);
+    padding:8px 9px;min-width:42px;border-radius:10px;font-size:10px;
+  }
+  body.mobile-performance #chatBox {
+    left:calc(var(--phone-left) + 5px);top:calc(50% - 112px);bottom:auto;
+    width:min(245px,72vw);gap:3px;
+  }
+  body.mobile-performance #chatLog{max-height:100px;}
+  /* Trim the hotbar's surrounding frame, not its square item slots. */
+  body.mobile-performance #bottomDock{gap:2px;padding:0 2px 2px;}
+  body.mobile-performance #skillHudTop{margin-bottom:1px;}
+  body.mobile-performance #skillTrack{height:6px;}
+  body.mobile-performance #hotbar {
+    gap:3px;padding:0 4px;width:max-content;max-width:calc(100vw - 24px);
+    box-sizing:border-box;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+  }
+  body.mobile-performance #hotbar::-webkit-scrollbar{display:none;}
+  /* Preserve the existing 54 x 54 square slots. */
+  body.mobile-performance .slot {
+    flex:0 0 54px;width:54px;height:54px;min-height:54px;box-sizing:border-box;
+  }
+  body.mobile-performance .slot .ico{width:28px;height:28px;}
+  body.mobile-performance .slot .key{font-size:10px;}
+  body.mobile-performance .slot .qty{font-size:10px;}
+}
+@media (max-width:420px) {
+  body.mobile-performance #minimapWrap{width:68px !important;height:68px !important;}
+  body.mobile-performance #bottomDock{width:min(92vw,620px);max-width:calc(100vw - 12px);}
+  body.mobile-performance #hotbar{max-width:calc(100vw - 20px);}
+}
+</style>
+
+<script id="hostl-mobile-leaderboard-controls">
+(() => {
+  const btn = document.getElementById("mobileLeaderboardBtn");
+  const leaderboard = document.getElementById("playerLeaderboard");
+  if (!btn || !leaderboard) return;
+  const close = () => {
+    document.body.classList.remove("leaderboard-open");
+    btn.setAttribute("aria-expanded", "false");
+  };
+  btn.addEventListener("click", () => {
+    const open = !document.body.classList.contains("leaderboard-open");
+    document.body.classList.toggle("leaderboard-open", open);
+    btn.setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!document.body.classList.contains("leaderboard-open")) return;
+    if (leaderboard.contains(event.target) || btn.contains(event.target)) return;
+    close();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") close();
+  });
+})();
+</script>
