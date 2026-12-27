@@ -6079,7 +6079,13 @@ body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px
       <div id="skillHudTop"><b>SKILL <span id="skillLevelHud">0</span></b><span id="skillXpHud">0 / 25 XP</span></div>
       <div id="skillTrack"><div id="skillFill"></div><div id="skillShine"></div></div>
     </div>
-    <div id="hotbar"></div>
+    <div id="hotbarDock">
+      <button id="mobileHotbarToggle" type="button" aria-label="Show hotbar" aria-expanded="false">
+        <svg class="hotbar-arrow-down" viewBox="0 0 24 16" aria-hidden="true"><path d="M3 3l9 8 9-8"/><path d="M3 8l9 8 9-8"/></svg>
+        <svg class="hotbar-arrow-up" viewBox="0 0 24 16" aria-hidden="true"><path d="M3 13l9-8 9 8"/><path d="M3 8l9-8 9 8"/></svg>
+      </button>
+      <div id="hotbar"></div>
+    </div>
   </div>
   <div id="banner"></div>
 </div>
@@ -35502,6 +35508,59 @@ setTimeout(()=>{
   body.mobile-performance #hotbar{max-width:calc(100vw - 20px);}
 }
 </style>
+
+<style id="hostl-mobile-collapsible-hotbar">
+/* Collapsible hotbar: only active in the dedicated mobile-performance layout. */
+#hotbarDock{display:contents;}
+#mobileHotbarToggle{display:none;}
+@media (max-width:900px), (pointer:coarse) {
+  body.mobile-performance #hotbarDock{
+    grid-area:hotbar;display:flex;position:relative;flex-direction:column;align-items:center;
+    justify-self:stretch;min-width:0;width:100%;padding-top:10px;box-sizing:border-box;
+  }
+  body.mobile-performance #hotbar{grid-area:auto;}
+  body.mobile-performance #mobileHotbarToggle{
+    display:flex;position:absolute;top:-3px;left:50%;transform:translate(-50%,-100%);
+    align-items:center;justify-content:center;width:44px;height:19px;padding:1px 8px;
+    border:1px solid rgba(183,239,151,.9);border-radius:7px 7px 4px 4px;
+    background:linear-gradient(180deg,rgba(106,190,75,.98),rgba(48,125,45,.98));
+    box-shadow:0 2px 0 rgba(24,76,30,.85),0 3px 8px rgba(0,0,0,.25);
+    color:#efffe5;pointer-events:auto;touch-action:manipulation;z-index:24;
+  }
+  body.mobile-performance #mobileHotbarToggle svg{width:19px;height:13px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
+  body.mobile-performance #mobileHotbarToggle .hotbar-arrow-up{display:none;}
+  body.mobile-performance:not(.mobile-hotbar-expanded) #hotbarDock{height:18px;padding-top:0;}
+  body.mobile-performance:not(.mobile-hotbar-expanded) #hotbarDock #hotbar{display:none;}
+  body.mobile-performance:not(.mobile-hotbar-expanded) #mobileHotbarToggle{top:0;transform:translate(-50%,-100%);}
+  body.mobile-performance.mobile-hotbar-expanded #mobileHotbarToggle .hotbar-arrow-down{display:none;}
+  body.mobile-performance.mobile-hotbar-expanded #mobileHotbarToggle .hotbar-arrow-up{display:block;}
+  /* Action buttons occupy the hotbar's former space while collapsed, then lift clear of it. */
+  body.mobile-performance #waterFillBtn,
+  body.mobile-performance #tameBtn{bottom:calc(var(--phone-bottom) + 91px);}
+  body.mobile-performance #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 139px);}
+  body.mobile-performance.mobile-hotbar-expanded #waterFillBtn,
+  body.mobile-performance.mobile-hotbar-expanded #tameBtn{bottom:calc(var(--phone-bottom) + 157px);}
+  body.mobile-performance.mobile-hotbar-expanded #vehicleEnterBtn{bottom:calc(var(--phone-bottom) + 205px);}
+}
+</style>
+
+<script id="hostl-mobile-collapsible-hotbar-controls">
+(() => {
+  const toggle = document.getElementById("mobileHotbarToggle");
+  if (!toggle) return;
+  const update = () => {
+    const expanded = document.body.classList.contains("mobile-hotbar-expanded");
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.setAttribute("aria-label", expanded ? "Hide hotbar" : "Show hotbar");
+  };
+  toggle.addEventListener("click", () => {
+    if (!document.body.classList.contains("mobile-performance")) return;
+    document.body.classList.toggle("mobile-hotbar-expanded");
+    update();
+  });
+  update();
+})();
+</script>
 
 <script id="hostl-mobile-leaderboard-controls">
 (() => {
