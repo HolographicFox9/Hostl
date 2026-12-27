@@ -32903,7 +32903,6 @@ el("playBtn").addEventListener("click", async () => {
   // allowed to cancel Play; if it is still connecting, it finishes in background.
   hideLoadingScreen();
   await waitOneFrame();
-  await maybeShowPlayInterstitial();
 
   try {
     closeCardInventory();closeStarterShop();closeChooseStarterPet();closePlayerDesign();closeHomeThemes();
@@ -32923,6 +32922,10 @@ el("playBtn").addEventListener("click", async () => {
     } else {
       resetGame({firstEntry:true,preserveLiveWorld:false,instantLiveEntry:false});
     }
+
+    // The selected world and player are now fully prepared. Show the pre-run ad
+    // here, immediately before switching from Home into the ready gameplay state.
+    await maybeShowPlayInterstitial();
 
     // This is the actual start switch: place/reset the player, hide Home, show HUD.
     enterGameplayUi();
